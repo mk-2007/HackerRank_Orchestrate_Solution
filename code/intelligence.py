@@ -5,10 +5,41 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from time import sleep
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+
+
+class ModelResponseError(ValueError):
+    """A response error whose message contains no provider content."""
+
+
+def response_object(result):
+    choices = result.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise ModelResponseError("missing choices")
+    choice = choices[0]
+    content = (choice.get("message") or {}).get("content")
+    if isinstance(content, list):
+        content = "".join(part.get("text", "") for part in content
+                          if isinstance(part, dict) and isinstance(part.get("text"), str))
+    if not isinstance(content, str) or not content.strip():
+        reason = choice.get("finish_reason")
+        label = reason if reason in ("stop", "length", "content_filter", "tool_calls") else "unknown"
+        raise ModelResponseError(f"empty content (finish reason: {label})")
+    content = content.strip().lstrip("\ufeff").strip()
+    fenced = re.fullmatch(r"```(?:json)?\s*([\s\S]*?)\s*```", content, re.IGNORECASE)
+    if fenced:
+        content = fenced[1]
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError as error:
+        raise ModelResponseError("malformed JSON content") from error
+    if not isinstance(parsed, dict):
+        raise ModelResponseError("JSON content is not an object")
+    return parsed
 
 
 class Model:
@@ -61,9 +92,9 @@ class Model:
         headers = {"Content-Type": "application/json"}
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
-        request = Request(f"{self.base_url}/chat/completions", json.dumps(body).encode(),
-                          headers=headers)
         for attempt in range(3):
+            request = Request(f"{self.base_url}/chat/completions", json.dumps(body).encode(),
+                              headers=headers)
             self.usage["calls"] += 1
             try:
                 with urlopen(request, timeout=45) as response:
@@ -71,9 +102,7 @@ class Model:
                 usage = result.get("usage") or {}
                 self.usage["input_tokens"] += usage.get("prompt_tokens") or 0
                 self.usage["output_tokens"] += usage.get("completion_tokens") or 0
-                parsed = json.loads(result["choices"][0]["message"]["content"])
-                if not isinstance(parsed, dict):
-                    raise ValueError("Model output must be an object")
+                parsed = response_object(result)
                 if saved:
                     checkpoint = {"response": parsed,
                                   "input_tokens": usage.get("prompt_tokens") or 0,
@@ -89,6 +118,15 @@ class Model:
                 raw_delay = error.headers.get("Retry-After", "")
                 delay = int(raw_delay) if raw_delay.isdigit() else 2 ** (attempt + 1)
                 error.close()
+            except ModelResponseError as error:
+                phase = "vision" if images else "text"
+                kind = f"{phase}: {error}"
+                retry, delay = True, 0
+                body["messages"][0]["content"] = (
+                    instruction + " Output exactly one valid JSON object. Use double quotes, "
+                    "no Markdown or surrounding text, and keep all string values brief. "
+                    "Return {} if you cannot verify an answer."
+                )
             except (OSError, KeyError, IndexError, TypeError, ValueError) as error:
                 kind = type(error).__name__
                 retry, delay = False, 0
