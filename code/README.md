@@ -78,3 +78,4 @@ python code/evaluation/scorecard.py .run/phase2-final/output.csv dataset/sample_
 
 See EXPERIMENTS.md for measured coverage and known gaps.
 Metric display uses half-even rounding to two decimals. The secondary metric includes the observed numerator and denominator whenever a usable rate exists.
+The worked scorecard checks proposed test cost, available funds and affordability wherever the reference prices an experiment.

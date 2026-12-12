@@ -19,3 +19,7 @@ An extra valid citation can lower overlap precision. Presence agreement does not
 ## Metric reconciliation
 
 Ten metric values differed by one cent or percentage-point hundredth at rounding ties. Using half-even rounding for display resolved them. Four secondary metrics lacked the observed numerator and denominator. Emitting the counts behind each usable rate resolved those differences. Network-blocked sample replay matched 270/270 primary and 270/270 secondary reference metrics, and 37/37 allocations and balances. No new provider calls. The scored submission still uses the baseline. Semantic ask coverage remains open.
+
+## Worked experiment budgets
+
+Worked requests supplying a per-arm price now contribute that price to experiment feasibility. Reference agreement on cost, available balance and affordability improved from 0/2 to 2/2. Both experiments cost $50. The $60 balance leaves $10 headroom; the $30 balance affords $15 per arm and leaves a $20 shortfall. All 37 allocations and 540 reference metric entries still matched on network-blocked replay. Scored predictions were not regenerated. General semantic coverage remains unmeasured.

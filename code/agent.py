@@ -136,7 +136,7 @@ def enrich_terms(context, model, interpretation=None):
 
 
 def test_feasibility(notes, request, unallocated):
-    combined = " ".join(notes)
+    combined = " ".join([*notes, request["question"]])
     cutoff = date.fromisoformat(request["as_of"])
 
     def dated(value):
@@ -186,7 +186,7 @@ def test_feasibility(notes, request, unallocated):
         return {**chosen, "slot_options": alternatives,
                 "recommended_slot": chosen["slot"] if feasible else None}
 
-    arms = re.search(r"\$([\d.]+) (?:for each arm|per arm)", combined, re.I)
+    arms = re.search(r"\$(\d+(?:\.\d+)?)\s*(?:of media\s+)?(?:for each arm|[-\s]*per[-\s]+arm)\b", combined, re.I)
     fee = re.search(r"\$([\d.]+) (?:once|one time)", combined, re.I)
     if not arms:
         return {}
@@ -194,7 +194,10 @@ def test_feasibility(notes, request, unallocated):
     sample = integer(r"(?:each arm must book|slot takes) (\d+)", combined)
     daily = integer(r"(\d+) (?:assigned )?per arm (?:per day|each day)", combined)
     total = integer(r"(\d+) available per arm", combined)
-    return schedule(estimate, sample, total, daily)
+    fields = schedule(estimate, sample, total, daily)
+    fixed_fee = cash(fee[1]) if fee else Decimal(0)
+    fields["affordable_usd_per_arm"] = float(cash(max(Decimal(0), unallocated - fixed_fee) / 2))
+    return fields
 
 
 def creative_observation(model, views, frames):
@@ -427,6 +430,16 @@ def plan_case(archive, inspector, model, request, interpretation=None):
             inspected.add(ad["ad_id"])
 
     rationale_parts = supporting_notes
+    for proposal in results:
+        if "affordable_usd_per_arm" in proposal:
+            estimate = cash(proposal["estimated_cost_usd"])
+            difference = unallocated - estimate
+            outcome = "headroom" if difference >= 0 else "shortfall"
+            rationale_parts.append(
+                f"The two-arm test needs ${estimate:.2f}. The ${unallocated:.2f} balance allows "
+                f"${proposal['affordable_usd_per_arm']:.2f} per arm after any fixed fee, "
+                f"with a ${abs(difference):.2f} {outcome}."
+            )
     if quote and quote["entries"]:
         entries = quote["entries"]
         projected = sum(entry["outcomes"] for entry in entries)

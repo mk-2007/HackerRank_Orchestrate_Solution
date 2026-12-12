@@ -43,6 +43,14 @@ def compare(actual, gold):
         counts["cited IDs"] += len(a)
         counts["reference IDs"] += len(b)
         counts["overlapping IDs"] += len(a & b)
+        for proposal in ref["comparisons_json"]:
+            if "estimated_cost_usd" in proposal:
+                counts["reference priced tests"] += 1
+                fields = ("estimated_cost_usd", "available_for_test_usd", "fits_budget")
+                counts["matching priced tests"] += any(
+                    item.get("status") == "proposed" and all(
+                        field in item and item[field] == proposal[field] for field in fields)
+                    for item in row["comparisons_json"])
         counts["creative presence matches"] += bool(row["creative_recommendations_json"]) == bool(ref["creative_recommendations_json"])
         counts["comparison status sets match"] += ({i["status"] for i in row["comparisons_json"]} ==
                                                    {i["status"] for i in ref["comparisons_json"]})
