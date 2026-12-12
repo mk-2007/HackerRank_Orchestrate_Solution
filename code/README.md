@@ -2,13 +2,18 @@
 
 ## Setup and run
 
-Use Python 3.11 or newer. From the checkout root:
+Use Python 3.11 or newer. From the checkout root in PowerShell:
 
 ```powershell
-python -m pip install -r code/requirements.txt
-python code/main.py
-python code/evaluation/main.py
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r code/requirements.txt
+.\.venv\Scripts\python.exe code/main.py
+.\.venv\Scripts\python.exe code/evaluation/main.py
 ```
+
+If `py` or `python` opens the Microsoft Store shortcut, use the full path to
+your installed Python executable for the first command. The remaining commands
+call the virtual environment directly and work without activation.
 
 The runner reads the kickoff inputs from `dataset/` and generates `output.csv` at the checkout root. It writes one JSONL trace per scored request and run metadata under `code/evaluation/`. The evaluator writes the per-case verdict and usage reports there. To use an extracted code ZIP, put its files in `code/` beside the original `dataset/` or use the explicit paths shown by `--help`.
 

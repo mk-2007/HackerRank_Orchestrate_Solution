@@ -9,3 +9,4 @@
 /code/evaluation/scored_traces.jsonl
 /code/evaluation/scored_metadata.json
 /.run/
+/.venv/
