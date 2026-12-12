@@ -3,8 +3,11 @@ from collections import defaultdict
 from decimal import Decimal
 from datetime import date, datetime, timedelta
 import math
+import os
+from case_spec import SPEC_PROMPT, validated_asks
 import re
 
+from questions import requests_for, answer
 from decision import (allocate, baseline_terms, candidates, cash, facts, limit_pass,
                       primary_result, projected_booking, quoted_rollout)
 
@@ -78,6 +81,10 @@ TERMS_PROMPT = (
 )
 
 
+def interpretation_prompt():
+    return TERMS_PROMPT + (SPEC_PROMPT if os.getenv("ORCHESTRATE_STRUCTURED_ASKS") == "1" else "")
+
+
 def terms_input(context):
     notes = {item["scope"]["scope_id"] + "/" + item["ad"]["ad_id"]:
              (item["limit"] or {}).get("reason") or "" for item in context["deliveries"]}
@@ -89,13 +96,13 @@ def batch_interpret(contexts, model):
     for context in contexts:
         case_id = context["request"]["case_id"]
         payload = terms_input(context)
-        cached = model.ask(TERMS_PROMPT, payload, cache_only=True)
+        cached = model.ask(interpretation_prompt(), payload, cache_only=True)
         if cached is None:
             missing[case_id] = payload
         else:
             answers[case_id] = cached
     if missing:
-        batch = model.ask(TERMS_PROMPT + " The input contains separate cases keyed by ID. "
+        batch = model.ask(interpretation_prompt() + " The input contains separate cases keyed by ID. "
                           "Return one JSON object keyed by those exact IDs. Interpret each case "
                           "only from its own request, brief, and notes.", missing)
         for case_id in missing:
@@ -116,7 +123,9 @@ def enrich_terms(context, model, interpretation=None):
         price = re.search(r"contribution is \$([\d.]+) per qualifying order", note, re.I)
         if price:
             values.setdefault(ad, price[1])
-    result = model.ask(TERMS_PROMPT, payload) if interpretation is None else interpretation
+    result = model.ask(interpretation_prompt(), payload) if interpretation is None else interpretation
+    if "asks" in result:
+        terms["asks"] = validated_asks(result, request["question"])
     # Numeric and booking constraints must have explicit support in the source.
     reported_minimum = result.get("minimum_outcomes")
     signed_text = " ".join((request["question"], *notes.values()))
@@ -497,7 +506,10 @@ def plan_case(archive, inspector, model, request, interpretation=None):
             media.extend(assets)
             inspected.add(ad["ad_id"])
 
+    asks = requests_for(request["question"], terms.get("asks", ()))
+    explanations = answer(asks, request, options, allocations, cite, archive.order_start)
     rationale_parts = supporting_notes
+    rationale_parts.extend(line for lines in explanations.values() for line in lines)
     rationale_parts.extend(threshold_distances(question, request, options, allocations))
     for proposal in results:
         if "affordable_usd_per_arm" in proposal:
@@ -607,6 +619,7 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         "rationale": " ".join(rationale_parts),
     }
     trace = {"case_id": request["case_id"], "as_of": request["as_of"],
+             "requested_calculations": asks, "calculation_answers": explanations,
              "brief_retrieved": bool(context["brief"]), "terms": terms,
              "evidence": context["deliveries"], "media": media, "plan": plan,
              "quoted_booking": quote["entries"] if quote is not None else None,

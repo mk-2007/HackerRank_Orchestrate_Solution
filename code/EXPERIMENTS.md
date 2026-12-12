@@ -54,3 +54,7 @@ Reviewer: coding assistant. Seed 20261212, ten sampled worked IDs from sorted ID
 | 637 | Affordable amount and shortfall | Gives $15 per arm and $20 shortfall. |
 | 636 | Room above test minimum | Gives $10 headroom. |
 | 31 | Room to expand | Gives both costs but omits $7 West Coast capacity. |
+
+## Calculation coverage and calibration packets
+
+Goal: repair five rationale omissions and prepare semantic calibration. Implemented attendance complement, pooled outcomes and rates, order-start conversion, conditional cost and incremental capacity. Verified 26 qualifying outcomes with 2/28 failures, attendance 13/14 and 12/13, conversions 20/37 and 18/52, conditional cost $3.18 versus $3.45, and $7 remaining capacity. Seven worked requests exercised these tools. Full replay twice: 37/37, zero provider calls. Preserved 540 metric matches, both priced tests and all four evidence mutations. Added opt-in quote-validated interpretation and a separate judge with ten reproducible calibration packets. Offline simulated paraphrase and malformed-judgment checks passed. No live extraction, judge calibration or new scored run yet.

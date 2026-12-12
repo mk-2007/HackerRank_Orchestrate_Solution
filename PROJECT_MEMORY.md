@@ -78,3 +78,7 @@ Worked threshold-distance requests now show the count, denominator, exact-rate d
 ## Net-value audit and rationale review
 
 Independent SQL now checks historical net value when the request provides a unit value under standard media-cost accounting. Two previously passing worked plans failed new rationale checks across four funded placements. Added observed contribution per dollar and ordering, and the one-order reversal impact. Offline replay restored 37/37 and all 540 reference metrics. Signed overrides and alternative accounting still need independent verification.
+
+## Goal checkpoint: requested calculations and calibration
+
+Goal: repair five rationale omissions and prepare semantic calibration. Implemented attendance complement, pooled outcomes and rates, order-start conversion, conditional cost and incremental capacity. Verified 26 qualifying outcomes with 2/28 failures, attendance 13/14 and 12/13, conversions 20/37 and 18/52, conditional cost $3.18 versus $3.45, and $7 remaining capacity. Seven worked requests exercised these tools. Full replay twice: 37/37, zero provider calls. Preserved 540 metric matches, both priced tests and all four evidence mutations. Added opt-in quote-validated interpretation and a separate judge with ten reproducible calibration packets. Offline simulated paraphrase and malformed-judgment checks passed. No live extraction, judge calibration or new scored run yet.

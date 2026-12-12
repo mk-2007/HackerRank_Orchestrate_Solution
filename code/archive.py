@@ -50,6 +50,8 @@ class Archive:
                     row = dict(record)
                     index[tuple(row[key] for key in keys)].append(row)
             self.tables[name] = dict(index)
+        self.start_events = sorted({event for _, event in self.tables["outcome_reports"]
+                                    if "order_start" in event})
         self.briefs = {}
         for path in sorted((self.directory / "campaign_briefs").glob("*.md")):
             text = path.read_text(encoding="utf-8")
@@ -60,6 +62,13 @@ class Archive:
 
     def rows(self, table, *key):
         return self.tables[table].get(key, ())
+
+    def order_start(self, delivery_id, cutoff):
+        rows = [latest(self.rows("outcome_reports", delivery_id, event), cutoff)
+                for event in self.start_events]
+        rows = [row for row in rows if row and row["stage"] == "funnel" and
+                (not row["settles_on"] or row["settles_on"] <= cutoff)]
+        return rows[0] if len(rows) == 1 else None
 
     def case(self, request):
         cutoff = request["as_of"]

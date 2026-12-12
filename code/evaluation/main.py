@@ -32,6 +32,10 @@ def check_case(request, plan, trace, archive):
         grouped[(scope, ad["ad_id"])].append(record)
         sources.update((scope, ad["ad_id"], record["delivery"]["delivery_id"]))
         sources.update(row["report_id"] for row in (record["outcome"], record["secondary"]) if row)
+        if "order_conversion" in trace.get("requested_calculations", {}):
+            start = archive.order_start(record["delivery"]["delivery_id"], request["as_of"])
+            if start:
+                sources.add(start["report_id"])
         if record["limit"]:
             sources.add(record["limit"]["limit_id"])
         sources.update(row["comparison_id"] for row in record["comparisons"])

@@ -43,6 +43,9 @@ def audit(request, plan, db):
                 visible.add(report["report_id"])
             reports.append(report if report and (not report["settles_on"] or report["settles_on"] <= cutoff) else None)
         grouped[scope, ad].append((money(delivery["spend_usd"]), *reports))
+    visible.update(r[0] for r in db.execute("SELECT report_id FROM outcome_reports WHERE event LIKE '%order_start%' "
+                   "AND reported_on<=? AND (settles_on IS NULL OR settles_on<=?) AND delivery_id IN "
+                   "(SELECT d.delivery_id" + basis + ")", (cutoff, cutoff, key, cutoff)))
     for table, field in (("video_segment_metrics", "segment_report_id"), ("ab_tests", "comparison_id")):
         visible.update(r[0] for r in db.execute(f"SELECT {field} FROM {table} WHERE reported_on<=? "
                        "AND delivery_id IN (SELECT d.delivery_id" + basis + ")", (cutoff, key, cutoff)))

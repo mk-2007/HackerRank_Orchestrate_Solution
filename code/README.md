@@ -83,3 +83,17 @@ Creative observations may appear in evidence even when the client requests no ed
 For supported single-count changes in a confirmed cohort, the rationale reports the revised fraction, percentage and threshold verdict.
 Explicit percentage-point gap requests use the unrounded historical cohort rate before formatting.
 The independent evaluator checks standard historical net value and two supported finance questions. Alternative contract accounting and general prose quality require separate review.
+
+## Ask coverage and judge calibration
+
+Run the worked sample offline from the project root with the existing Gemini checkpoints:
+
+```text
+python code/evaluation/replay.py .run/questions-review
+python code/evaluation/main.py --requests sample_marketing_requests.csv --expected-output dataset/sample_output.csv --output .run/questions-review/output.csv --report-dir .run/questions-review
+python code/evaluation/judge.py dataset/sample_marketing_requests.csv .run/questions-review/output.csv .run/ask-calibration --gold dataset/sample_output.csv
+```
+
+The last command prepares ten reproducible packets. Add --live in a credentialed environment to request ten separate model judgments before retries. Check every judgment against its packet before using aggregate scores. Successful judgments are cached. The independent judge uses the configured model endpoint and a separate rubric. It grades the entire plan, including structured fields. A model can omit an ask even when its JSON passes validation.
+
+For a sample trial of expanded request interpretation set ORCHESTRATE_STRUCTURED_ASKS=1 (PowerShell: $env:ORCHESTRATE_STRUCTURED_ASKS='1'; Bash: export ORCHESTRATE_STRUCTURED_ASKS=1). Use a separate report directory. This changes the text prompt and needs fresh text responses. Exact request excerpts are required for interpreted operations. The original interpretation remains the default for cached runs. The trace retains the extracted asks and lists answers produced by the five supported calculation tools. Other operations can be answered elsewhere in the plan and need independent review.
