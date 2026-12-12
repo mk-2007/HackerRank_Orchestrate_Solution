@@ -90,7 +90,7 @@ class Model:
         if self.cache_dir:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
 
-    def ask(self, instruction, data, images=()):
+    def ask(self, instruction, data, images=(), *, cache_only=False):
         if not self.name:
             return {}
         payload = json.dumps(data, ensure_ascii=False, default=str)
@@ -115,6 +115,8 @@ class Model:
                 for name, value in tokens.items():
                     self.reused[name] += value
                 return result
+        if cache_only:
+            return None
         content = [{"type": "text", "text": payload}]
         for image in images:
             encoded = base64.b64encode(image).decode("ascii")

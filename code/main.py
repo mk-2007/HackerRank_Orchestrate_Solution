@@ -4,7 +4,7 @@ import csv
 import json
 from pathlib import Path
 
-from agent import plan_case
+from agent import batch_interpret, plan_case
 from archive import Archive, read_csv
 from intelligence import MediaInspector, Model
 
@@ -20,7 +20,7 @@ def encode(value):
 
 
 def run(dataset, requests_name, output, report_dir, require_model=False, model_cache=None,
-        case_ids=()):
+        case_ids=(), text_batch_size=1):
     archive = Archive(dataset)
     model = Model(model_cache)
     if require_model and not model.name:
@@ -33,9 +33,15 @@ def run(dataset, requests_name, output, report_dir, require_model=False, model_c
         if {request["case_id"] for request in requests} != wanted:
             raise ValueError("One or more requested case IDs are absent from the input CSV")
     plans, traces = [], []
+    batch_answers = {}
     for index, request in enumerate(requests, 1):
         unresolved = model.usage["unresolved"]
-        plan, trace = plan_case(archive, inspector, model, request)
+        if model.name and text_batch_size > 1 and (index - 1) % text_batch_size == 0:
+            group = requests[index - 1:index - 1 + text_batch_size]
+            batch_answers = batch_interpret([archive.case(row) for row in group], model)
+            if require_model and model.usage["unresolved"] != unresolved:
+                raise RuntimeError(f"Text batch interrupted at {request['case_id']}: {model.usage['errors']}")
+        plan, trace = plan_case(archive, inspector, model, request, batch_answers.get(request["case_id"]))
         if require_model and model.usage["unresolved"] != unresolved:
             raise RuntimeError(f"Model interrupted at {request['case_id']}. "
                                f"Resume with the same --model-cache. Errors: {model.usage['errors']}")
@@ -60,7 +66,7 @@ def run(dataset, requests_name, output, report_dir, require_model=False, model_c
         "".join(encode(trace) + "\n" for trace in traces), encoding="utf-8", newline="\n")
     (report_dir / "scored_metadata.json").write_text(encode({
         "request_count": len(plans), "model": model.name, "provider": model.provider,
-        "usage": model.usage, "checkpoint_reuse": model.reused,
+        "usage": model.usage, "checkpoint_reuse": model.reused, "text_batch_size": text_batch_size,
     }) + "\n", encoding="utf-8", newline="\n")
     print(f"Generated {len(plans)} plans. Model requests: {model.usage['calls']}.")
     return plans
@@ -77,9 +83,11 @@ def main():
     parser.add_argument("--model-cache", type=Path, default=ROOT / ".run" / "model-cache",
                         help="Directory for completed model responses across attempts")
     parser.add_argument("--case", action="append", default=[], help="Run one case ID; repeat to select several")
+    parser.add_argument("--text-batch-size", type=int, choices=range(1, 9), default=1,
+                        help="Interpret this many independent requests per text-model call")
     args = parser.parse_args()
     run(args.dataset, args.requests, args.output, args.report_dir, args.require_model, args.model_cache,
-        args.case)
+        args.case, args.text_batch_size)
 
 
 if __name__ == "__main__":
