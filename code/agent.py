@@ -135,6 +135,39 @@ def enrich_terms(context, model, interpretation=None):
     return terms
 
 
+def threshold_distances(question, request, options, allocations):
+    if not re.search(r"percentage[- ]point (?:gap|cushion|margin|headroom)", question):
+        return []
+    operator = request["secondary_operator"]
+    if operator not in ("<", "<=", ">", ">="):
+        return []
+    selected = [item for item in options if item["key"] in allocations]
+    if "volume leader" in question:
+        candidates = [item for item in options if item["client"] and
+                      item["facts"]["outcome_status"] == "confirmed"]
+        regions = {item["records"][0]["scope"]["region"] for item in candidates}
+        subject = question.split("volume leader", 1)[0]
+        named = {r for r in regions if r and r.lower() in subject}
+        if named:
+            candidates = [item for item in candidates if item["records"][0]["scope"]["region"] in named]
+        maximum = max((item["facts"]["count"] for item in candidates), default=None)
+        selected = [item for item in candidates if item["facts"]["count"] == maximum]
+    lines = []
+    for item in selected:
+        facts = item["facts"]
+        if facts["secondary_status"] != "confirmed" or facts["rate"] is None:
+            continue
+        scope, ad = item["key"]
+        limit = Decimal(str(request["secondary_limit_pct"]))
+        gap = facts["rate"] - limit
+        position = "above" if gap > 0 else "below" if gap < 0 else "at"
+        distance = f"{abs(gap):.2f} percentage points {position}" if gap else "exactly at"
+        verdict = "passes" if limit_pass(request, facts["rate"]) else "fails"
+        lines.append(f"{ad} in {scope} records {facts['numerator']}/{facts['denominator']} "
+                     f"({facts['rate']:.2f}%), {distance} the {limit:g}% limit and {verdict}.")
+    return lines
+
+
 def cohort_scenario(question, request, secondary):
     """Change a single reviewed count while keeping the observed cohort fixed."""
     if secondary["status"] != "confirmed" or not secondary.get("denominator"):
@@ -465,6 +498,7 @@ def plan_case(archive, inspector, model, request, interpretation=None):
             inspected.add(ad["ad_id"])
 
     rationale_parts = supporting_notes
+    rationale_parts.extend(threshold_distances(question, request, options, allocations))
     for proposal in results:
         if "affordable_usd_per_arm" in proposal:
             estimate = cash(proposal["estimated_cost_usd"])

@@ -81,3 +81,4 @@ Metric display uses half-even rounding to two decimals. The secondary metric inc
 The worked scorecard checks proposed test cost, available funds and affordability wherever the reference prices an experiment.
 Creative observations may appear in evidence even when the client requests no edit. The worked scorecard separately measures recommendation presence and comparison status.
 For supported single-count changes in a confirmed cohort, the rationale reports the revised fraction, percentage and threshold verdict.
+Explicit percentage-point gap requests use the unrounded historical cohort rate before formatting.

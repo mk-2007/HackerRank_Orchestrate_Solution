@@ -70,3 +70,7 @@ On 37 worked requests the agent previously produced 12 unsolicited creative reco
 ## Fixed-cohort sensitivity
 
 Three worked questions request a changed count in the same reviewed cohort. The planner now reports four funded-placement scenarios: 2/16 returns (12.50%), 46/50 verified (92.00%), and 2/21 substitutions in each of two cohorts (9.52%). All four breach their respective limits. Checked against the worked rationales. All 37 plans passed on offline replay, with zero new provider calls. Other hypothetical scenarios and paraphrases remain unverified.
+
+## Threshold distances
+
+Worked threshold-distance requests now show the count, denominator, exact-rate distance and threshold verdict. Reviewed two requests: the named regional volume leader was 12 points below its floor; the funded return cohorts had 4.12 and 4.44 points of room. Replayed all 37 worked plans with sockets blocked: 37 passed, no provider calls. This checks the observed phrasings only.
