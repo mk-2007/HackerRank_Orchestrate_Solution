@@ -58,3 +58,7 @@ Reviewer: coding assistant. Seed 20261212, ten sampled worked IDs from sorted ID
 ## Calculation coverage and calibration packets
 
 Goal: repair five rationale omissions and prepare semantic calibration. Implemented attendance complement, pooled outcomes and rates, order-start conversion, conditional cost and incremental capacity. Verified 26 qualifying outcomes with 2/28 failures, attendance 13/14 and 12/13, conversions 20/37 and 18/52, conditional cost $3.18 versus $3.45, and $7 remaining capacity. Seven worked requests exercised these tools. Full replay twice: 37/37, zero provider calls. Preserved 540 metric matches, both priced tests and all four evidence mutations. Added opt-in quote-validated interpretation and a separate judge with ten reproducible calibration packets. Offline simulated paraphrase and malformed-judgment checks passed. No live extraction, judge calibration or new scored run yet.
+
+## Calibration recovery
+
+Two live judge responses were cached. One gave null score and null reason for test quality on a worked allocation request with no proposed test. The validator now accepts that explicit pair when neither prediction nor worked reference proposes a test; other malformed nonempty responses get one bounded repair. Recovered and validated both reviews offline. Remaining eight reviews need the credentialed terminal.

@@ -24,7 +24,7 @@ PROMPT = (
 )
 
 
-def validate(review, question):
+def validate(review, question, *, test_inapplicable=False):
     asks = review.get("asks")
     if not isinstance(asks, list) or not asks:
         raise ValueError("Missing ask-level judgments")
@@ -39,6 +39,8 @@ def validate(review, question):
         raise ValueError("Missing dimensions")
     for key in DIMENSIONS:
         grade = dimensions.get(key)
+        if key == "test_quality" and test_inapplicable and grade == {"score": None, "reason": None}:
+            continue
         if not isinstance(grade, dict) or not isinstance(grade.get("reason"), str) or not grade["reason"].strip():
             raise ValueError(f"Missing reason for {key}")
         value = grade.get("score")
@@ -70,7 +72,23 @@ def main():
         packet = {"request": requests[key], "plan": plans[key], "worked_answer": gold.get(key)}
         if model:
             review = model.ask(PROMPT, packet)
-            validate(review, question)
+            worked = packet["worked_answer"]
+            test_inapplicable = worked is not None and not any(
+                entry.get("status") == "proposed"
+                for plan in (worked, packet["plan"]) for entry in plan["comparisons_json"])
+            try:
+                validate(review, question, test_inapplicable=test_inapplicable)
+            except ValueError as error:
+                if not review:
+                    raise RuntimeError(f"{key}: no judge response. Resume using the same directory.") from error
+                repair = (PROMPT + " Correct the previous review using the supplied original packet. "
+                          "Every dimension requires a reason string, including inapplicable tests. "
+                          "Copy ask quotes exactly. Validation error: " + str(error))
+                review = model.ask(repair, {"packet": packet, "previous_review": review})
+                try:
+                    validate(review, question, test_inapplicable=test_inapplicable)
+                except ValueError as second:
+                    raise ValueError(f"{key}: judge repair failed: {second}") from second
             packet["judge"] = review
         suffix = "review" if model else "packet"
         (args.destination / f"{key}.{suffix}.json").write_text(
