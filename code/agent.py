@@ -135,6 +135,33 @@ def enrich_terms(context, model, interpretation=None):
     return terms
 
 
+def cohort_scenario(question, request, secondary):
+    """Change a single reviewed count while keeping the observed cohort fixed."""
+    if secondary["status"] != "confirmed" or not secondary.get("denominator"):
+        return None
+    numerator = secondary["numerator"]
+    denominator = secondary["denominator"]
+    metric_words = request["secondary_metric"].lower().split("_")
+    events = re.findall(r"\b(?:one (?:additional|more)|a second) (\w+)", question)
+    event = next((word for word in events if any(
+        term.rstrip("s") == word.rstrip("s") for term in metric_words)), None)
+    if event:
+        target = 2 if f"a second {event}" in question else numerator + 1
+        if target <= numerator:
+            return None
+    elif (bool({"verification", "verified"} & set(metric_words)) and not {"failure", "failed"} & set(metric_words) and
+          re.search(r"one of the currently verified [^.?!]* failed", question)):
+        target = numerator - 1
+    else:
+        return None
+    if not 0 <= target <= denominator:
+        return None
+    rate = Decimal(100 * target) / denominator
+    verdict = "passes" if limit_pass(request, rate) else "fails"
+    return (f"With the reviewed cohort fixed, {target}/{denominator} gives {rate:.2f}% "
+            f"and {verdict} the {secondary['operator']} {secondary['limit']:g}% requirement.")
+
+
 def test_feasibility(notes, request, unallocated):
     combined = " ".join([*notes, request["question"]])
     cutoff = date.fromisoformat(request["as_of"])
@@ -470,6 +497,9 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         selected = next(item for item in options if item["key"] == (scope, ad))
         primary = selected["metric"]["primary"]
         secondary = selected["metric"]["secondary"]
+        scenario = cohort_scenario(question, request, secondary)
+        if scenario:
+            rationale_parts.append(f"For {ad} in {scope}: {scenario}")
         if re.search(r"\b(?:actual copy|what .{0,35}messages? emphasize)\b", question):
             catalog = selected["records"][0]["ad"]
             if catalog["ad_copy"]:

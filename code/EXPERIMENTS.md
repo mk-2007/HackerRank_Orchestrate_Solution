@@ -27,3 +27,7 @@ Worked requests supplying a per-arm price now contribute that price to experimen
 ## Worked creative request routing
 
 On 37 worked requests the agent previously produced 12 unsolicited creative recommendations and 10 extra comparison status sets. It now keeps inspected visual observations in evidence and looks for a request for an edit or experiment before recommending one. Requests for actual selected copy can quote the funded ads. Agreement on recommendation presence improved from 25/37 to 37/37 and comparison status sets from 27/37 to 37/37. Worked allocations, 540 reference metrics and both priced tests still matched. This is development-set routing agreement. The wording gate can miss paraphrases; creative quality and semantic ask coverage remain open.
+
+## Fixed-cohort sensitivity
+
+Three worked questions request a changed count in the same reviewed cohort. The planner now reports four funded-placement scenarios: 2/16 returns (12.50%), 46/50 verified (92.00%), and 2/21 substitutions in each of two cohorts (9.52%). All four breach their respective limits. Checked against the worked rationales. All 37 plans passed on offline replay, with zero new provider calls. Other hypothetical scenarios and paraphrases remain unverified.
