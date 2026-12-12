@@ -271,7 +271,14 @@ def plan_case(archive, inspector, model, request, interpretation=None):
     creative_requested = any(token in question for token in (
         "creative", "test", "timestamp", "copy", "clip", "still", "opening", "wording", "peer",
         "placement approval", "actually played", "handoff", "new asset"))
-    if creative_requested and ranked:
+    # A request can ask to inspect an existing asset without commissioning an edit.
+    edit_requested = bool(re.search(
+        r"\b(?:experiment|follow[- ]up|new asset|testable sentence|two[- ]arm)\b"
+        r"|\b(?:propose|design|draft|sketch|recommend|specify|write)\b[^.!?]{0,90}"
+        r"\b(?:test|edit|opening|headline|caption|copy|wording|sentence|revision)\b"
+        r"|\b(?:test|revise|rewrite|edit) (?:the |a |an )?(?:opening|headline|caption|copy|wording|image|video)\b",
+        question))
+    if (creative_requested or edit_requested) and ranked:
         selected = next((item for item in ranked if item["client"]), ranked[0])
         first = selected["records"][0]
         ad = first["ad"]
@@ -399,9 +406,10 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                                                   "the same featured flavor and original caption.")
             supporting_notes.append("The finished test changed both cup composition and featured flavor. "
                                     "Its observed difference cannot isolate the effect of framing.")
-        creative.append(recommendation)
-        if terms.get("requires_test") or any(word in question for word in
-                ("test", "experiment", "trial", "switch", "opening", "follow-up")):
+        if edit_requested:
+            creative.append(recommendation)
+        if edit_requested and (terms.get("requires_test") or re.search(
+                r"\b(?:test|testable|experiment|trial|switch|follow[- ]up)\b", question)):
             proposal = {
                 "status": "proposed", "comparison_id": None,
                 "arms": ["current approved creative", "single proposed creative edit"],
@@ -462,6 +470,11 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         selected = next(item for item in options if item["key"] == (scope, ad))
         primary = selected["metric"]["primary"]
         secondary = selected["metric"]["secondary"]
+        if re.search(r"\b(?:actual copy|what .{0,35}messages? emphasize)\b", question):
+            catalog = selected["records"][0]["ad"]
+            if catalog["ad_copy"]:
+                cite(ad, f"Catalog copy: {catalog['ad_copy']}")
+                rationale_parts.append(f'The selected {ad} in {scope} reads "{catalog["ad_copy"]}".')
         if quote is not None:
             rationale_parts.append(f"Book {ad} in {scope} at the signed ${amount:.2f} price.")
         else:

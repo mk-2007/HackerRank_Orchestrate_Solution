@@ -23,3 +23,7 @@ Ten metric values differed by one cent or percentage-point hundredth at rounding
 ## Worked experiment budgets
 
 Worked requests supplying a per-arm price now contribute that price to experiment feasibility. Reference agreement on cost, available balance and affordability improved from 0/2 to 2/2. Both experiments cost $50. The $60 balance leaves $10 headroom; the $30 balance affords $15 per arm and leaves a $20 shortfall. All 37 allocations and 540 reference metric entries still matched on network-blocked replay. Scored predictions were not regenerated. General semantic coverage remains unmeasured.
+
+## Worked creative request routing
+
+On 37 worked requests the agent previously produced 12 unsolicited creative recommendations and 10 extra comparison status sets. It now keeps inspected visual observations in evidence and looks for a request for an edit or experiment before recommending one. Requests for actual selected copy can quote the funded ads. Agreement on recommendation presence improved from 25/37 to 37/37 and comparison status sets from 27/37 to 37/37. Worked allocations, 540 reference metrics and both priced tests still matched. This is development-set routing agreement. The wording gate can miss paraphrases; creative quality and semantic ask coverage remain open.

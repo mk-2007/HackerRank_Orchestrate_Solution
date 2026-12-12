@@ -200,10 +200,11 @@ def check_case(request, plan, trace, archive):
         point = observation["second"]
         check(bool(asset) and (point in asset["frames"] if point is not None else "dimensions" in asset),
               "Creative observation cites an asset or frame absent from the inspected inputs")
-        check(any(item.get("source_id") in refs and observation["asset"] in item["reference"]
+        check(any(observation["asset"] in ref["detail"] and observation["detail"] in ref["detail"]
+                  for ref in plan["evidence_refs_json"]) or any(item.get("source_id") in refs and observation["asset"] in item["reference"]
                   and observation["detail"] in item["reference"]
                   for item in plan["creative_recommendations_json"]),
-              "Creative observation is missing from the cited recommendation")
+              "Creative observation is missing from citations and recommendations")
     return issues
 
 
