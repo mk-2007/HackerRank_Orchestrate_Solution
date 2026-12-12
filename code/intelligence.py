@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
-from time import sleep
+from time import monotonic, sleep
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -42,12 +42,44 @@ def response_object(result):
     return parsed
 
 
+def http_retry(error, attempt):
+    status = error.code
+    retry = status in (429, 500, 502, 503, 504)
+    label = f"HTTP {status}"
+    header = (error.headers or {}).get("Retry-After", "")
+    delay = int(header) if header.isdigit() else 2 ** (attempt + 1)
+    if status != 429:
+        return label, retry, delay
+    try:
+        details = json.loads(error.read(65536)).get("error", {}).get("details", [])
+    except (OSError, ValueError, AttributeError):
+        details = []
+    details = [item for item in details if isinstance(item, dict)] if isinstance(details, list) else []
+    for item in details:
+        for violation in item.get("violations") or []:
+            if not isinstance(violation, dict):
+                continue
+            quota_id = str(violation.get("quotaId", "")).casefold()
+            metric = str(violation.get("quotaMetric", "")).casefold()
+            if "perday" in quota_id or "per_day" in metric:
+                return "HTTP 429: daily quota", False, 0
+    hints = [re.fullmatch(r"(\d+(?:\.\d+)?)s", str(item.get("retryDelay", ""))) for item in details]
+    hinted = [float(match[1]) for match in hints if match]
+    delay = max(delay, *hinted) if hinted else max(delay, 30 * (attempt + 1))
+    return "HTTP 429: rate limit", retry, delay
+
+
 class Model:
     def __init__(self, cache_dir=None):
         self.name = os.getenv("ORCHESTRATE_MODEL", "")
         self.base_url = os.getenv("ORCHESTRATE_MODEL_URL", "https://api.openai.com/v1").rstrip("/")
         self.key = os.getenv("ORCHESTRATE_MODEL_KEY", "") or os.getenv("OPENAI_API_KEY", "")
         self.provider = os.getenv("ORCHESTRATE_MODEL_PROVIDER", "OpenAI-compatible")
+        rpm = int(os.getenv("ORCHESTRATE_REQUESTS_PER_MINUTE", "0"))
+        if rpm < 0:
+            raise ValueError("ORCHESTRATE_REQUESTS_PER_MINUTE must be nonnegative")
+        self.request_interval = 60 / rpm if rpm else 0
+        self.next_request = 0
         self.usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0,
                       "failures": 0, "unresolved": 0, "errors": {}}
         self.reused = {"responses": 0, "input_tokens": 0, "output_tokens": 0}
@@ -95,6 +127,10 @@ class Model:
         for attempt in range(3):
             request = Request(f"{self.base_url}/chat/completions", json.dumps(body).encode(),
                               headers=headers)
+            pause = self.next_request - monotonic()
+            if pause > 0:
+                sleep(pause)
+            self.next_request = monotonic() + self.request_interval
             self.usage["calls"] += 1
             try:
                 with urlopen(request, timeout=45) as response:
@@ -113,11 +149,8 @@ class Model:
                 self.cache[key] = parsed
                 return parsed
             except HTTPError as error:
-                kind = f"HTTP {error.code}"
-                retry = error.code in (429, 500, 502, 503, 504)
-                raw_delay = error.headers.get("Retry-After", "")
-                delay = int(raw_delay) if raw_delay.isdigit() else 2 ** (attempt + 1)
-                error.close()
+                with error:
+                    kind, retry, delay = http_retry(error, attempt)
             except ModelResponseError as error:
                 phase = "vision" if images else "text"
                 kind = f"{phase}: {error}"
@@ -136,7 +169,7 @@ class Model:
             if not retry or attempt == 2:
                 self.usage["unresolved"] += 1
                 return {}
-            sleep(min(delay, 15))
+            sleep(min(delay, 120))
         return {}
 
 

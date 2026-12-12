@@ -45,6 +45,9 @@ Use `python code/main.py --require-model` for the model-backed scored run after 
 If quota or a provider error interrupts the run, rerun the same command with the same
 `--model-cache` directory (default `.run/model-cache`). Checkpoints store completed model
 responses and their token counts. The usage report lists reused responses separately from new calls.
+Set `ORCHESTRATE_REQUESTS_PER_MINUTE` to a value below your project's active request rate
+limit when running against a constrained quota. The client paces new requests, honors
+short provider retry delays, and pauses on an explicit daily quota error.
 
 ## Decision and evaluation
 
