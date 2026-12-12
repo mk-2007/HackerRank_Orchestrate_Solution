@@ -54,3 +54,7 @@ The original scored run finished with 500 plans. The saved baseline and its cach
 4. Validate the selected output and package, export genuine session traces and the transcript, then obtain upload approval.
 
 Evidence flow for this checkpoint: source CSV and SQLite tables feed independent checks; saved predictions and worked answers feed the scorecard; the scorecard and corruption tests feed the experiment log. No new model calls or scored regeneration in this iteration.
+
+## Sample metric reconciliation
+
+Ten metric values differed by one cent or percentage-point hundredth at rounding ties. Using half-even rounding for display resolved them. Four secondary metrics lacked the observed numerator and denominator. Emitting the counts behind each usable rate resolved those differences. Network-blocked sample replay matched 270/270 primary and 270/270 secondary reference metrics, and 37/37 allocations and balances. No new provider calls. The scored submission still uses the baseline. Semantic ask coverage remains open.

@@ -1,6 +1,6 @@
 """Metric computation and constrained budget decisions."""
 from collections import defaultdict
-from decimal import Decimal, ROUND_DOWN, ROUND_HALF_UP
+from decimal import Decimal, ROUND_DOWN, ROUND_HALF_EVEN
 from itertools import combinations
 import operator
 import re
@@ -26,7 +26,7 @@ def limit_pass(request, value):
 
 
 def metric(name, value, unit, status):
-    return {"name": name, "value": float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+    return {"name": name, "value": float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN))
             if value is not None else None, "unit": unit, "status": status}
 
 
@@ -140,6 +140,8 @@ def candidates(context, terms):
         secondary = metric(request["secondary_metric"], rate, "percent", computed["secondary_status"])
         secondary.update(operator=request["secondary_operator"],
                          limit=float(request["secondary_limit_pct"]), meets_limit=meets)
+        if computed["denominator"]:
+            secondary.update(numerator=computed["numerator"], denominator=computed["denominator"])
         budget = cash(request["budget_usd"])
         scope_cap = item["scope"]["max_spend_usd"]
         scope_cap = cash(scope_cap) if scope_cap is not None else budget

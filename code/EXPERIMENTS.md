@@ -15,3 +15,7 @@ Used the existing 37 predictions and their traces. No generation, paid calls or 
 | Agreement on comparison status set | 27/37 |
 
 An extra valid citation can lower overlap precision. Presence agreement does not establish that prose answers the question. The raw SQL audit verifies budget reconciliation, dated source membership, confirmed secondary rates, counts and cost per outcome. Peer selection, contract-specific net value, implied numerical claims in prose, and semantic ask coverage still need independent review. Investigate the 14 metric differences by status, unit and value before changing the planner. The worked set has been used in development.
+
+## Metric reconciliation
+
+Ten metric values differed by one cent or percentage-point hundredth at rounding ties. Using half-even rounding for display resolved them. Four secondary metrics lacked the observed numerator and denominator. Emitting the counts behind each usable rate resolved those differences. Network-blocked sample replay matched 270/270 primary and 270/270 secondary reference metrics, and 37/37 allocations and balances. No new provider calls. The scored submission still uses the baseline. Semantic ask coverage remains open.
