@@ -86,6 +86,7 @@ class Model:
                       "failures": 0, "unresolved": 0, "errors": {}}
         self.reused = {"responses": 0, "input_tokens": 0, "output_tokens": 0}
         self.cache = {}
+        self.last_failure = ""
         self.cache_dir = Path(cache_dir) if cache_dir and self.name else None
         if self.cache_dir:
             self.cache_dir.mkdir(parents=True, exist_ok=True)
@@ -128,7 +129,11 @@ class Model:
         headers = {"Content-Type": "application/json"}
         if self.key:
             headers["Authorization"] = f"Bearer {self.key}"
-        for attempt in range(3):
+        transport_failures = 0
+        other_failures = 0
+        while True:
+            attempt = transport_failures + other_failures
+            connection_failure = False
             request = Request(f"{self.base_url}/chat/completions", json.dumps(body).encode(),
                               headers=headers)
             pause = self.next_request - monotonic()
@@ -154,12 +159,14 @@ class Model:
                 return parsed
             except HTTPError as error:
                 with error:
-                    kind, retry, delay = http_retry(error, attempt)
+                    kind, retry, delay = http_retry(error, min(attempt, 3))
+                    connection_failure = error.code in (500, 502, 503, 504)
             except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
                 cause = getattr(error, "reason", error)
                 kind = f"transport: {type(cause).__name__}"
                 retry = not isinstance(cause, SSLCertVerificationError)
-                delay = 2 ** (attempt + 1)
+                delay = 2 ** (min(attempt, 3) + 1)
+                connection_failure = True
             except ModelResponseError as error:
                 phase = "vision" if images else "text"
                 kind = f"{phase}: {error}"
@@ -175,11 +182,19 @@ class Model:
             self.usage["failures"] += 1
             errors = self.usage["errors"]
             errors[kind] = errors.get(kind, 0) + 1
-            if not retry or attempt == 2:
+            if connection_failure:
+                transport_failures += 1
+                if transport_failures >= 3:
+                    delay = max(delay, min(120, 30 * 2 ** (transport_failures - 3)))
+            else:
+                other_failures += 1
+            if not retry or transport_failures >= 6 or other_failures >= 3:
                 self.usage["unresolved"] += 1
+                self.last_failure = kind
                 return {}
+            if connection_failure and transport_failures >= 3:
+                print(f"{kind}; reconnecting in {delay:g}s. Completed responses are saved.", flush=True)
             sleep(min(delay, 120))
-        return {}
 
 
 def jpeg(image):

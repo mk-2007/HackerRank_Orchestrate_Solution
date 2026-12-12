@@ -40,11 +40,11 @@ def run(dataset, requests_name, output, report_dir, require_model=False, model_c
             group = requests[index - 1:index - 1 + text_batch_size]
             batch_answers = batch_interpret([archive.case(row) for row in group], model)
             if require_model and model.usage["unresolved"] != unresolved:
-                raise RuntimeError(f"Text batch interrupted at {request['case_id']}: {model.usage['errors']}")
+                raise RuntimeError(f"Text batch interrupted at {request['case_id']}: {model.last_failure}")
         plan, trace = plan_case(archive, inspector, model, request, batch_answers.get(request["case_id"]))
         if require_model and model.usage["unresolved"] != unresolved:
             raise RuntimeError(f"Model interrupted at {request['case_id']}. "
-                               f"Resume with the same --model-cache. Errors: {model.usage['errors']}")
+                               f"Resume with the same --model-cache. Last failure: {model.last_failure}")
         plans.append(plan)
         traces.append(trace)
         if model.name and index % 25 == 0:
