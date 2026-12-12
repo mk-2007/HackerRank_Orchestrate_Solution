@@ -139,17 +139,45 @@ def check_case(request, plan, trace, archive):
             check(by_scope[scope["scope_id"]] <= number(cap), f"Exceeded shared scope cap {scope['scope_id']}")
     remaining = number(plan["unallocated_budget_usd"])
     check(remaining >= 0 and sum(by_scope.values()) + remaining == budget, "Budget does not reconcile")
-    tests = defaultdict(set)
+    tests = defaultdict(lambda: defaultdict(dict))
     for record in context["deliveries"]:
         for row in record["comparisons"]:
-            tests[row["comparison_id"]].add(row["arm_id"])
+            tests[row["comparison_id"]][row["arm_id"]][row["delivery_id"]] = record
     analyzed = set()
     for comparison in plan["comparisons_json"]:
         if comparison["status"] == "analyzed":
             test = comparison["comparison_id"]
             analyzed.add(test)
-            check(len(tests.get(test, ())) >= 2 and set(comparison["arms"]) == tests[test],
+            arms = tests.get(test, {})
+            check(len(arms) >= 2 and set(comparison["arms"]) == set(arms),
                   f"Incorrect reported arms for {test}")
+            check(test in refs, f"Comparison {test} lacks its assignment citation")
+            finding = comparison.get("finding", "")
+            for arm, deliveries in arms.items():
+                # Rebuild the arm totals from the trace's source records.
+                records = list(deliveries.values())
+                spend = sum(number(row["delivery"]["spend_usd"]) for row in records)
+                outcome = [row["outcome"]["count"] for row in records
+                           if row["outcome"] and row["outcome"]["count"] is not None]
+                reported_count = sum(outcome) if outcome else None
+                secondary = [row["secondary"] for row in records if row["secondary"] and
+                             row["secondary"]["numerator"] is not None and row["secondary"]["denominator"]]
+                numerator = sum(row["numerator"] for row in secondary)
+                denominator = sum(row["denominator"] for row in secondary)
+                line = re.search(rf"{re.escape(arm)} \(([^)]*)\): \$([\d.]+) spend, "
+                                 rf"(\d+|None) qualifying outcomes, (.+?)"
+                                 rf"{re.escape(request['secondary_metric'])} (.*?)% "
+                                 r"\((\d+)/(\d+), ([^,]+), ([^)]+)\)", finding)
+                if not line:
+                    issues.append(f"Missing checkable arm figures for {test}/{arm}")
+                    continue
+                check(set(line[1].split(", ")) == deliveries.keys() and number(line[2]) == spend
+                      and line[3] == str(reported_count) and (int(line[6]), int(line[7])) == (numerator, denominator),
+                      f"Comparison arm evidence or totals mismatch for {test}/{arm}")
+                if denominator:
+                    exact = number(numerator) * 100 / denominator
+                    check(abs(number(line[5]) - exact) <= number("0.005"),
+                          f"Comparison secondary rate mismatch for {test}/{arm}")
         else:
             check(comparison["comparison_id"] is None and len(comparison["arms"]) == 2
                   and bool(comparison.get("decision_rule")), "Invalid proposed test")
@@ -209,6 +237,7 @@ def evaluate(dataset, requests_file, output, reports):
     (reports / "evaluation.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     meta = json.loads((reports / "scored_metadata.json").read_text(encoding="utf-8"))
     usage = meta["usage"]
+    reused = meta.get("checkpoint_reuse") or {}
     count = meta["request_count"]
     tokens = usage["input_tokens"] + usage["output_tokens"]
     input_rate, output_rate = os.getenv("ORCHESTRATE_INPUT_PER_MTOK"), os.getenv("ORCHESTRATE_OUTPUT_PER_MTOK")
@@ -220,6 +249,9 @@ def evaluate(dataset, requests_file, output, reports):
         f"- Model: {meta['model'] or 'None (evidence-only run)'}\n"
         f"- Model calls: {usage['calls']} ({usage['failures']} failed)\n"
         f"- Failure categories: {usage.get('errors') or 'None'}\n"
+        f"- Reused checkpoint responses: {reused.get('responses', 0)}\n"
+        f"- Tokens originally used by reused responses: {reused.get('input_tokens', 0)} input, "
+        f"{reused.get('output_tokens', 0)} output\n"
         f"- Input tokens: {usage['input_tokens']}\n- Output tokens: {usage['output_tokens']}\n"
         f"- Total tokens: {tokens}\n- Average tokens per request: {tokens / max(count, 1):.2f}\n"
         + (f"- Estimated total cost: ${cost:.6f}\n- Estimated cost per request: ${cost / max(count, 1):.6f}\n"

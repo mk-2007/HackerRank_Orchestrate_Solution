@@ -19,23 +19,28 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-def run(dataset, requests_name, output, report_dir, require_model=False):
+def run(dataset, requests_name, output, report_dir, require_model=False, model_cache=None):
     archive = Archive(dataset)
-    model = Model()
+    model = Model(model_cache)
     if require_model and not model.name:
         raise ValueError("ORCHESTRATE_MODEL must be configured for a model-backed run")
     inspector = MediaInspector(archive)
     requests = read_csv(Path(dataset) / requests_name)
     plans, traces = [], []
-    for request in requests:
+    for index, request in enumerate(requests, 1):
+        unresolved = model.usage["unresolved"]
         plan, trace = plan_case(archive, inspector, model, request)
+        if require_model and model.usage["unresolved"] != unresolved:
+            raise RuntimeError(f"Model interrupted at {request['case_id']}. "
+                               f"Resume with the same --model-cache. Errors: {model.usage['errors']}")
         plans.append(plan)
         traces.append(trace)
-        if require_model and not model.cache:
-            raise RuntimeError(f"Model returned no valid response: {model.usage['errors']}")
-    if require_model and (model.usage["calls"] == model.usage["failures"]
-                          or model.usage["failures"] > model.usage["calls"] / 4):
-        raise RuntimeError(f"Too many model failures to publish this run: {model.usage['errors']}")
+        if model.name and index % 25 == 0:
+            print(f"Processed {index}/{len(requests)} requests; "
+                  f"new model calls: {model.usage['calls']}; "
+                  f"reused responses: {model.reused['responses']}.", flush=True)
+    if require_model and not model.cache:
+        raise RuntimeError("No model responses were available for publication")
     with output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, lineterminator="\n")
         writer.writeheader()
@@ -49,7 +54,7 @@ def run(dataset, requests_name, output, report_dir, require_model=False):
         "".join(encode(trace) + "\n" for trace in traces), encoding="utf-8", newline="\n")
     (report_dir / "scored_metadata.json").write_text(encode({
         "request_count": len(plans), "model": model.name, "provider": model.provider,
-        "usage": model.usage,
+        "usage": model.usage, "checkpoint_reuse": model.reused,
     }) + "\n", encoding="utf-8", newline="\n")
     print(f"Generated {len(plans)} plans. Model requests: {model.usage['calls']}.")
     return plans
@@ -63,8 +68,10 @@ def main():
     parser.add_argument("--report-dir", type=Path, default=Path(__file__).parent / "evaluation")
     parser.add_argument("--require-model", action="store_true",
                         help="Stop before publication if the configured model is unavailable")
+    parser.add_argument("--model-cache", type=Path, default=ROOT / ".run" / "model-cache",
+                        help="Directory for completed model responses across attempts")
     args = parser.parse_args()
-    run(args.dataset, args.requests, args.output, args.report_dir, args.require_model)
+    run(args.dataset, args.requests, args.output, args.report_dir, args.require_model, args.model_cache)
 
 
 if __name__ == "__main__":

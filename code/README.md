@@ -37,6 +37,9 @@ python code/evaluation/main.py --requests sample_marketing_requests.csv --output
 ```
 
 Use `python code/main.py --require-model` for the model-backed scored run after validating the sample.
+If quota or a provider error interrupts the run, rerun the same command with the same
+`--model-cache` directory (default `.run/model-cache`). Checkpoints store completed model
+responses and their token counts. The usage report lists reused responses separately from new calls.
 
 ## Decision and evaluation
 

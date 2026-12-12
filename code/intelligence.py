@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+from pathlib import Path
 import subprocess
 from time import sleep
 from urllib.error import HTTPError
@@ -11,22 +12,44 @@ from urllib.request import Request, urlopen
 
 
 class Model:
-    def __init__(self):
+    def __init__(self, cache_dir=None):
         self.name = os.getenv("ORCHESTRATE_MODEL", "")
         self.base_url = os.getenv("ORCHESTRATE_MODEL_URL", "https://api.openai.com/v1").rstrip("/")
         self.key = os.getenv("ORCHESTRATE_MODEL_KEY", "") or os.getenv("OPENAI_API_KEY", "")
         self.provider = os.getenv("ORCHESTRATE_MODEL_PROVIDER", "OpenAI-compatible")
         self.usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0,
-                      "failures": 0, "errors": {}}
+                      "failures": 0, "unresolved": 0, "errors": {}}
+        self.reused = {"responses": 0, "input_tokens": 0, "output_tokens": 0}
         self.cache = {}
+        self.cache_dir = Path(cache_dir) if cache_dir and self.name else None
+        if self.cache_dir:
+            self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def ask(self, instruction, data, images=()):
         if not self.name:
             return {}
         payload = json.dumps(data, ensure_ascii=False, default=str)
-        key = (instruction, payload, tuple(hashlib.sha256(image).digest() for image in images))
+        signature = [self.base_url, self.name, self.provider, instruction, payload,
+                     [hashlib.sha256(image).hexdigest() for image in images]]
+        key = hashlib.sha256(json.dumps(signature).encode()).hexdigest()
         if key in self.cache:
             return self.cache[key]
+        saved = self.cache_dir / f"{key}.json" if self.cache_dir else None
+        if saved and saved.is_file():
+            try:
+                checkpoint = json.loads(saved.read_text(encoding="utf-8"))
+                result = checkpoint["response"]
+                if not isinstance(result, dict):
+                    raise ValueError("Cached response must be an object")
+                tokens = {name: int(checkpoint[name]) for name in ("input_tokens", "output_tokens")}
+            except (OSError, KeyError, TypeError, ValueError):
+                pass
+            else:
+                self.cache[key] = result
+                self.reused["responses"] += 1
+                for name, value in tokens.items():
+                    self.reused[name] += value
+                return result
         content = [{"type": "text", "text": payload}]
         for image in images:
             encoded = base64.b64encode(image).decode("ascii")
@@ -51,6 +74,13 @@ class Model:
                 parsed = json.loads(result["choices"][0]["message"]["content"])
                 if not isinstance(parsed, dict):
                     raise ValueError("Model output must be an object")
+                if saved:
+                    checkpoint = {"response": parsed,
+                                  "input_tokens": usage.get("prompt_tokens") or 0,
+                                  "output_tokens": usage.get("completion_tokens") or 0}
+                    temporary = saved.with_suffix(".tmp")
+                    temporary.write_text(json.dumps(checkpoint), encoding="utf-8")
+                    temporary.replace(saved)
                 self.cache[key] = parsed
                 return parsed
             except HTTPError as error:
@@ -66,6 +96,7 @@ class Model:
             errors = self.usage["errors"]
             errors[kind] = errors.get(kind, 0) + 1
             if not retry or attempt == 2:
+                self.usage["unresolved"] += 1
                 return {}
             sleep(min(delay, 15))
         return {}
