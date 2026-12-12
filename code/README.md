@@ -66,3 +66,14 @@ The evidence-only run is reproducible. Provider model updates and responses can 
 ```powershell
 python code/check_samples.py
 ```
+## Reproduce the independent worked-sample audit
+
+From the repository root, use the project Python interpreter in either shell. These commands read existing predictions and traces. The first refreshes the evaluation and usage reports in the supplied report directory.
+
+```text
+python code/evaluation/main.py --requests sample_marketing_requests.csv --expected-output dataset/sample_output.csv --output .run/phase2-final/output.csv --report-dir .run/phase2-final
+python code/evaluation/mutations.py dataset sample_marketing_requests.csv .run/phase2-final/output.csv
+python code/evaluation/scorecard.py .run/phase2-final/output.csv dataset/sample_output.csv
+```
+
+See EXPERIMENTS.md for measured coverage and known gaps.

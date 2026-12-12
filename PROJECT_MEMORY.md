@@ -42,4 +42,13 @@ flowchart TD
 
 6. All four live observations matched the supplied assets. Verified the Starbucks order-ahead frame at 3.5s and selector at 5.9s, CHAGEE still, and Meesho first-order still. Corrected the CHAGEE test to hold flavor fixed and the Flipkart test to vary approved delivery wording.
 7. Replayed the corrected pipeline with all 41 genuine Gemini responses cached and blocked network access. The complete worked sample passed 37/37 and required no new model responses. Outputs are under .run/phase2-final.
-8. Simulated scored routing over all 500 inputs. Approximately 551 calls before retries, with 51 visual calls. Run the credentialed scored job into .run/phase3 first. Review the CSV, traces, and usage before promoting the scored file to the submission root.
+8. Simulated scored routing over all 500 inputs. Approximately 551 calls before retries, with 51 visual calls. Run the credentialed scored job into .run/phase3 first. Review the CSV, traces, and usage before promoting the scored file to the submission root.## December 12 checkpoint and four-phase improvement plan
+
+The original scored run finished with 500 plans. The saved baseline and its cache are the recovery point. The original evaluator reported 500 passes. The improvement cycle below starts from that baseline.
+
+1. Independent evaluation is underway. The completed sample audit, mutation outcomes and field comparisons are in code/EXPERIMENTS.md. Next investigate the 14 metric differences, independent net-value checks, and question coverage.
+2. Improve grounded request interpretation and writing on worked cases. Track exclusions, creative specificity and priced tests, then evaluate the changes against Phase 1.
+3. After the quota reset and quality gate, review a scored pilot before authorizing a full regeneration. Keep the original scored predictions separately.
+4. Validate the selected output and package, export genuine session traces and the transcript, then obtain upload approval.
+
+Evidence flow for this checkpoint: source CSV and SQLite tables feed independent checks; saved predictions and worked answers feed the scorecard; the scorecard and corruption tests feed the experiment log. No new model calls or scored regeneration in this iteration.

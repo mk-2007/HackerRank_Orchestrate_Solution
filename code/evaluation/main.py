@@ -10,6 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from evaluation.independent import audit, audit_connection
 from archive import Archive, read_csv
 from decision import OPERATORS, placement_conflicts
 from main import FIELDS, ROOT
@@ -214,6 +215,7 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
         if {request["case_id"] for request in requests} != wanted:
             raise ValueError("One or more requested case IDs are absent from the input CSV")
     archive = Archive(dataset)
+    audit_db = audit_connection(dataset)
     with output.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
         if tuple(reader.fieldnames) != FIELDS:
@@ -256,6 +258,7 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
     for request in requests:
         key = request["case_id"]
         issues = check_case(request, plans[key], traces[key], archive)
+        issues.extend(audit(request, plans[key], audit_db))
         if expected:
             worked = expected[key]
             if (allocation_map(plans[key]["allocations_json"]) != allocation_map(json.loads(worked["allocations_json"]))
@@ -296,6 +299,7 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
            if cost is not None else "- Estimated cost: unavailable without both model token prices\n"),
         encoding="utf-8", newline="\n")
     print(f"{len(requests) - failures} passed, {failures} failed")
+    audit_db.close()
     return failures
 
 
