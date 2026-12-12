@@ -22,7 +22,7 @@ The runner reads the kickoff inputs from `dataset/` and generates `output.csv` a
 Create a key in Google AI Studio at https://aistudio.google.com/apikey. In the PowerShell window that will run the agent, set the following variables. The prompt keeps the API key out of the command history.
 
 ```powershell
-$env:ORCHESTRATE_MODEL = 'gemini-2.5-flash'
+$env:ORCHESTRATE_MODEL = 'gemini-3.5-flash-lite'
 $env:ORCHESTRATE_MODEL_PROVIDER = 'Google Gemini'
 $env:ORCHESTRATE_MODEL_URL = 'https://generativelanguage.googleapis.com/v1beta/openai'
 $env:ORCHESTRATE_MODEL_KEY = [System.Net.NetworkCredential]::new(
