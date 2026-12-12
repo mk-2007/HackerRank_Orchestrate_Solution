@@ -74,3 +74,7 @@ Three worked questions request a changed count in the same reviewed cohort. The 
 ## Threshold distances
 
 Worked threshold-distance requests now show the count, denominator, exact-rate distance and threshold verdict. Reviewed two requests: the named regional volume leader was 12 points below its floor; the funded return cohorts had 4.12 and 4.44 points of room. Replayed all 37 worked plans with sockets blocked: 37 passed, no provider calls. This checks the observed phrasings only.
+
+## Net-value audit and rationale review
+
+Independent SQL now checks historical net value when the request provides a unit value under standard media-cost accounting. Two previously passing worked plans failed new rationale checks across four funded placements. Added observed contribution per dollar and ordering, and the one-order reversal impact. Offline replay restored 37/37 and all 540 reference metrics. Signed overrides and alternative accounting still need independent verification.

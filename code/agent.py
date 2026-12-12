@@ -527,10 +527,24 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                 "secondary_denominator": entry["denominator"],
                 "combined_secondary_pct": round(quote["rate"], 2),
             }
+    efficiencies = []
     for (scope, ad), amount in allocations.items():
         selected = next(item for item in options if item["key"] == (scope, ad))
         primary = selected["metric"]["primary"]
         secondary = selected["metric"]["secondary"]
+        if (request["objective"] == "net_value" and primary["status"] == "confirmed"
+                and primary["value"] is not None and selected["facts"]["spend"]):
+            net = Decimal(str(primary["value"]))
+            if "per dollar of observed ad spend" in question:
+                efficiency = net / selected["facts"]["spend"]
+                efficiencies.append((efficiency, scope, ad))
+                rationale_parts.append(f"{ad} in {scope} earns ${efficiency:.2f} net per dollar of observed spend.")
+            if "credited order were reversed" in question:
+                price = (terms.get("values") or {}).get(ad, request.get("outcome_value_usd"))
+                if price not in ("", None):
+                    impact = Decimal(str(price)) - Decimal(str(request["incentive_cost_usd"] or 0))
+                    rationale_parts.append(f"Reversing one order for {ad} in {scope} changes observed net "
+                                           f"from ${net:.2f} to ${net - impact:.2f} at the same spend.")
         scenario = cohort_scenario(question, request, secondary)
         if scenario:
             rationale_parts.append(f"For {ad} in {scope}: {scenario}")
@@ -559,6 +573,10 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                     explanation += f" Projected net value is ${value:.2f}."
                 selected["metric"]["booking_projection"] = booking
                 rationale_parts.append(explanation)
+    if efficiencies and "order" in question:
+        ordered = sorted(efficiencies, reverse=True)
+        rationale_parts.append("Reserve in descending observed net contribution per dollar: "
+                               + ", then ".join(f"{ad} in {scope}" for _, scope, ad in ordered) + ".")
     if unallocated:
         rationale_parts.append(f"Leave ${unallocated:.2f} unallocated where no further "
                                "eligible, capped spend is supported by the confirmed metrics and booking terms.")

@@ -35,3 +35,22 @@ Three worked questions request a changed count in the same reviewed cohort. The 
 ## Threshold distances
 
 Worked threshold-distance requests now show the count, denominator, exact-rate distance and threshold verdict. Reviewed two requests: the named regional volume leader was 12 points below its floor; the funded return cohorts had 4.12 and 4.44 points of room. Replayed all 37 worked plans with sockets blocked: 37 passed, no provider calls. This checks the observed phrasings only.
+
+## Standard net value and ten rationale reviews
+
+Independent SQL now checks historical net value when the request provides a unit value under standard media-cost accounting. Two previously passing worked plans failed new rationale checks across four funded placements. Added observed contribution per dollar and ordering, and the one-order reversal impact. Offline replay restored 37/37 and all 540 reference metrics. Signed overrides and alternative accounting still need independent verification.
+
+Reviewer: coding assistant. Seed 20261212, ten sampled worked IDs from sorted IDs without replacement. Provisional judgments compare a specific requested explanation against the written rationale. Other output fields may contain facts the reader could use to reconstruct the answer. Human calibration is pending.
+
+| Case | Question checked | Rationale finding |
+| --- | --- | --- |
+| 18 | Attendance rates | Gives no-show rates but omits the requested attendance rates. |
+| 20 | Delivered share of starts | Both scope-specific conversions are missing. |
+| 19 | Conditional revisit | Names the pending ad but omits its cost advantage. |
+| 07 | Combined outcomes and failures | Omits both pooled counts. |
+| 11 | Volume leader gap | Answers with 20/25 and a 12-point gap. |
+| 32 | Isolated framing effect | Identifies the flavor confound. |
+| 21 | Return cushions | Gives both requested distances. |
+| 637 | Affordable amount and shortfall | Gives $15 per arm and $20 shortfall. |
+| 636 | Room above test minimum | Gives $10 headroom. |
+| 31 | Room to expand | Gives both costs but omits $7 West Coast capacity. |

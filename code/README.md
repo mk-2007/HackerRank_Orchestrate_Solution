@@ -82,3 +82,4 @@ The worked scorecard checks proposed test cost, available funds and affordabilit
 Creative observations may appear in evidence even when the client requests no edit. The worked scorecard separately measures recommendation presence and comparison status.
 For supported single-count changes in a confirmed cohort, the rationale reports the revised fraction, percentage and threshold verdict.
 Explicit percentage-point gap requests use the unrounded historical cohort rate before formatting.
+The independent evaluator checks standard historical net value and two supported finance questions. Alternative contract accounting and general prose quality require separate review.

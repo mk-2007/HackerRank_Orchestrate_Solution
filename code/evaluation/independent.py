@@ -1,5 +1,6 @@
 """Independent budget, citation and metric checks against read-only source databases."""
 import sqlite3
+import re
 from collections import defaultdict
 from decimal import Decimal
 
@@ -65,6 +66,27 @@ def audit(request, plan, db):
                 expected["primary"] = money(count)
             elif request["objective"] == "cost_per_outcome" and count:
                 expected["primary"] = sum(s for s, _, _ in rows) / count
+            elif (request["objective"] == "net_value" and request["outcome_value_usd"]
+                  and not re.search(r"already reflect|per qualifying unit for|published and effective",
+                                    request["question"], re.I)):
+                unit = money(request["outcome_value_usd"]) - money(request["incentive_cost_usd"] or 0)
+                spend = sum(s for s, _, _ in rows)
+                if spend:
+                    net = count * unit - spend
+                    expected["primary"] = net
+                    funded = any(a["scope"]["scope_id"] == pair[0] and a["ad_variant_id"] == pair[1]
+                                 for a in allocations)
+                    question = request["question"].lower()
+                    if funded and "per dollar of observed ad spend" in question:
+                        answer = f"${net / spend:.2f} net per dollar"
+                        if not any(pair[0] in line and pair[1] in line and answer in line
+                                   for line in plan["rationale"].split(". ")):
+                            errors.append(f"Missing net contribution per dollar for {pair}")
+                    if funded and "credited order were reversed" in question:
+                        answer = f"to ${net - unit:.2f}"
+                        if not any(pair[0] in line and pair[1] in line and answer in line
+                                   for line in plan["rationale"].split(". ")):
+                            errors.append(f"Missing one-order reversal impact for {pair}")
         if all(r and r["numerator"] is not None and r["denominator"] for _, _, r in rows):
             expected["secondary"] = money(100 * sum(r["numerator"] for _, _, r in rows)) / sum(
                 r["denominator"] for _, _, r in rows)
