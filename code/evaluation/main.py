@@ -273,22 +273,26 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
     usage = meta["usage"]
     reused = meta.get("checkpoint_reuse") or {}
     count = meta["request_count"]
-    tokens = usage["input_tokens"] + usage["output_tokens"]
+    input_tokens = usage["input_tokens"] + reused.get("input_tokens", 0)
+    output_tokens = usage["output_tokens"] + reused.get("output_tokens", 0)
+    tokens = input_tokens + output_tokens
     input_rate, output_rate = os.getenv("ORCHESTRATE_INPUT_PER_MTOK"), os.getenv("ORCHESTRATE_OUTPUT_PER_MTOK")
-    cost = (usage["input_tokens"] * float(input_rate) + usage["output_tokens"] * float(output_rate)) / 1e6 \
-        if input_rate and output_rate else 0 if not usage["calls"] else None
+    cost = (input_tokens * float(input_rate) + output_tokens * float(output_rate)) / 1e6 \
+        if input_rate and output_rate else 0 if not meta["model"] else None
     (reports / "usage_report.md").write_text(
         "# Full-run usage\n\n"
         f"- Requests: {count}\n- Provider: {meta['provider'] if meta['model'] else 'None'}\n"
         f"- Model: {meta['model'] or 'None (evidence-only run)'}\n"
-        f"- Model calls: {usage['calls']} ({usage['failures']} failed)\n"
+        f"- New model calls this invocation: {usage['calls']} ({usage['failures']} failed)\n"
         f"- Failure categories: {usage.get('errors') or 'None'}\n"
         f"- Reused checkpoint responses: {reused.get('responses', 0)}\n"
         f"- Tokens originally used by reused responses: {reused.get('input_tokens', 0)} input, "
         f"{reused.get('output_tokens', 0)} output\n"
-        f"- Input tokens: {usage['input_tokens']}\n- Output tokens: {usage['output_tokens']}\n"
+        f"- Input tokens including reused responses: {input_tokens}\n"
+        f"- Output tokens including reused responses: {output_tokens}\n"
         f"- Total tokens: {tokens}\n- Average tokens per request: {tokens / max(count, 1):.2f}\n"
-        + (f"- Estimated total cost: ${cost:.6f}\n- Estimated cost per request: ${cost / max(count, 1):.6f}\n"
+        + (f"- Estimated cost including reused responses: ${cost:.6f}\n"
+           f"- Estimated cost per request: ${cost / max(count, 1):.6f}\n"
            if cost is not None else "- Estimated cost: unavailable without both model token prices\n"),
         encoding="utf-8", newline="\n")
     print(f"{len(requests) - failures} passed, {failures} failed")

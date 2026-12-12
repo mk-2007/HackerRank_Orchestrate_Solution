@@ -4,16 +4,16 @@ The repository runs in four phases. For each phase, define the checks, run them 
 
 ```mermaid
 flowchart TD
-    P1["1. Evidence and decision baseline: passed"] --> P2["2. Live model calibration: in progress"]
-    P2 --> P3["3. Scored run and independent audit: pending"]
+    P1["1. Evidence and decision baseline: passed"] --> P2["2. Live model calibration: passed"]
+    P2 --> P3["3. Scored run and independent audit: ready"]
     P3 --> P4["4. Reproduction and submission: pending"]
 ```
 
 | Phase | Scope | Exit checks | State |
 | --- | --- | --- | --- |
 | 1. Evidence and decision baseline | Confirm the Python environment, read-only data tools, cutoff-aware metrics, caps, allocation, fixed bookings, CSV and evaluator. | Match the 37 worked allocations and remainders. Pass edge checks for pending versus zero, threshold boundaries and quoted bookings. Run the 500-case baseline, audit every row, and reproduce its bytes without changing kickoff data. | Passed. Results below. |
-| 2. Live model calibration | Validate Gemini access, request interpretation, creative grounding, checkpoints and quota handling. Fix discrepancies against worked answers before approving the model path. | Pass the one-image smoke test and the 37-case allocation comparison. Review cases that request creative observations or tests against the actual assets. Explain any fallbacks and record the call and token budget for Phase 3. | In progress. Live smoke and original sample complete. Corrected offline diagnostic matches all 37 allocations. Vision quality and the changed Chicago creative request remain open. |
-| 3. Scored run and independent audit | Confirm the model quota, generate the official 500-case CSV with traces, and review all cases with the evaluator. | Check exact coverage and schema, cited cutoff evidence, constraints, comparisons, and budget. Review qualitative findings by objective, creative requirement and failure mode, then rerun after fixes. Keep usage totals tied to the approved run. | Pending Phase 2. At current routing the baseline implies about 805 calls before retries. Re-estimate after narrowing the creative prompts. |
+| 2. Live model calibration | Validate Gemini access, request interpretation, creative grounding, checkpoints and quota handling. Fix discrepancies against worked answers before approving the model path. | Pass the one-image smoke test and the 37-case allocation comparison. Review cases that request creative observations or tests against the actual assets. Explain any fallbacks and record the call and token budget for Phase 3. | Passed. Reviewed four live model observations against local media, then replayed all 37 worked cases using 41 genuine Gemini checkpoints. All worked allocations and balances matched. |
+| 3. Scored run and independent audit | Confirm the model quota, generate the official 500-case CSV with traces, and review all cases with the evaluator. | Check exact coverage and schema, cited cutoff evidence, constraints, comparisons, and budget. Review qualitative findings by objective, creative requirement and failure mode, then rerun after fixes. Keep usage totals tied to the approved run. | Ready for the credentialed terminal. A 500-case routing dry run estimated 500 text calls and 51 visual calls before retries. |
 | 4. Reproduction and submission | Freeze the approved run, reproduce from clean extraction, stage the code, output, reports and development transcript. | Verify the three upload artifacts and archive contents, preserve both scored and coding-session traces, check the live deadline, and obtain user approval for final submission. | Pending. Baseline archive reproduction was tested. Final artifacts and coding-session export are outstanding. |
 
 ## Phase 1 record
@@ -37,3 +37,9 @@ flowchart TD
 - The key is confined to the participant's PowerShell. Workspace commands can audit written files and replay checkpoints. Live requests require the credentialed shell.
 - Keep .run/model-cache for successful provider responses. Never add the cache, generated CSV, virtual environment, or transcript to Git.
 - GitHub's solution remote is configured. The workspace has repeatedly failed to resolve GitHub, while the participant's PowerShell has published successfully.
+
+## Phase 2 closure and Phase 3 start
+
+6. All four live observations matched the supplied assets. Verified the Starbucks order-ahead frame at 3.5s and selector at 5.9s, CHAGEE still, and Meesho first-order still. Corrected the CHAGEE test to hold flavor fixed and the Flipkart test to vary approved delivery wording.
+7. Replayed the corrected pipeline with all 41 genuine Gemini responses cached and blocked network access. The complete worked sample passed 37/37 and required no new model responses. Outputs are under .run/phase2-final.
+8. Simulated scored routing over all 500 inputs. Approximately 551 calls before retries, with 51 visual calls. Run the credentialed scored job into .run/phase3 first. Review the CSV, traces, and usage before promoting the scored file to the submission root.

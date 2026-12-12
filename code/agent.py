@@ -33,8 +33,10 @@ def comparisons(context, terms, cite):
             cite(comparison, "Only one arm is visible at cutoff; no completed comparison inferred.")
             continue
         findings = []
+        arm_results = []
         for arm, records in sorted(arms.items()):
             result = facts(records)
+            arm_results.append((arm, result))
             key = records[0]["scope"]["scope_id"], records[0]["ad"]["ad_id"]
             primary, _ = primary_result(request, result, key, terms)
             passed = (limit_pass(request, result["rate"])
@@ -53,6 +55,14 @@ def comparisons(context, terms, cite):
         assignment = " ".join(sorted({row["assignment_method"] for row in rows if row["assignment_method"]}))
         if assignment:
             findings.append(f"Recorded assignment: {assignment}")
+        if len(arm_results) == 2:
+            (left, left_result), (right, right_result) = arm_results
+            if (left_result["spend"] == right_result["spend"] and
+                left_result["outcome_status"] == right_result["outcome_status"] == "confirmed"):
+                delta = left_result["count"] - right_result["count"]
+                winner = left if delta > 0 else right
+                findings.append(f"At equal spend, {winner} recorded {abs(delta)} more qualifying outcomes."
+                                if delta else "Both arms recorded the same number of qualifying outcomes at equal spend.")
         findings.append("Credit an individual creative change only if assignment and held-fixed controls isolate it.")
         cite(comparison, f"Recorded arms and assignments: {', '.join(sorted(arms))}.")
         results.append({"status": "analyzed", "comparison_id": comparison, "arms": sorted(arms),
@@ -337,6 +347,27 @@ def plan_case(archive, inspector, model, request):
                 "A client performance benchmark requires comparable cohorts, offers and attribution."
             )
             recommendation["peer_copy"] = {"ad_variant_id": peer, "copy": peer_ad["ad_copy"]}
+            if "delivery" in question and re.search(r"\bfree delivery\b", peer_ad["ad_copy"] or "", re.I):
+                supporting_notes.append("The peer copy bundles Free Delivery with its first-order discount "
+                                        "and other benefits, so delivery messaging is not isolated.")
+                recommendation.update(
+                    element="delivery wording",
+                    proposed_change="Test emphasizing approved delivery availability for eligible PIN codes. "
+                                    "Keep offer terms fixed and use a free-delivery claim only if approved.",
+                    source_id=peer,
+                )
+                recommendation["reference"] += ". Peer copy includes “Free Delivery”."
+        framing_test = "framing" in question and any(
+            "composition" in changed.lower()
+            for result in results if result["status"] == "analyzed"
+            for changed in result["varied"]
+        )
+        if framing_test:
+            recommendation.update(element="cup framing",
+                                  proposed_change="Randomize a single-cup versus multi-cup crop using "
+                                                  "the same featured flavor and original caption.")
+            supporting_notes.append("The finished test changed both cup composition and featured flavor. "
+                                    "Its observed difference cannot isolate the effect of framing.")
         creative.append(recommendation)
         if terms.get("requires_test") or any(word in question for word in
                 ("test", "experiment", "trial", "switch", "opening", "follow-up")):
@@ -350,6 +381,9 @@ def plan_case(archive, inspector, model, request):
                                  f"{request['secondary_operator']} {request['secondary_limit_pct']}% "
                                  "after both arms settle.",
             }
+            if framing_test:
+                proposal["arms"] = ["single-cup framing", "multi-cup framing"]
+                proposal["held_fixed"].extend(["featured flavor", "caption", "spend per arm"])
             notes = sorted({item["limit"]["reason"] for item in context["deliveries"]
                             if item["limit"] and item["limit"]["reason"]})
             proposal.update(test_feasibility(notes, request, unallocated))
@@ -407,9 +441,11 @@ def plan_case(archive, inspector, model, request):
                     explanation += f" Projected net value is ${value:.2f}."
                 selected["metric"]["booking_projection"] = booking
                 rationale_parts.append(explanation)
-    if unallocated or not allocations:
+    if unallocated:
         rationale_parts.append(f"Leave ${unallocated:.2f} unallocated where no further "
                                "eligible, capped spend is supported by the confirmed metrics and booking terms.")
+    elif not allocations:
+        rationale_parts.append("The request supplies no additional rollout budget.")
     pending = [ad for item in options for _, ad in (item["key"],)
                if item["client"] and item["metric"]["secondary"]["status"] == "pending"]
     if pending:
