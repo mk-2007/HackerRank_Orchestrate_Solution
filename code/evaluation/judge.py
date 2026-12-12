@@ -24,6 +24,15 @@ PROMPT = (
 )
 
 
+def normalize(review):
+    asks = review.get("asks")
+    if isinstance(asks, dict) and asks and all(
+        key.startswith("ask_") and key[4:].isdigit() for key in asks
+    ):
+        return {**review, "asks": list(asks.values())}
+    return review
+
+
 def validate(review, question, *, test_inapplicable=False):
     asks = review.get("asks")
     if not isinstance(asks, list) or not asks:
@@ -67,11 +76,12 @@ def main():
     model = Model(args.destination / "judge-cache") if args.live else None
     if model and not model.name:
         parser.error("--live requires ORCHESTRATE_MODEL")
+    failed = []
     for key in sample:
         question = requests[key]["question"]
         packet = {"request": requests[key], "plan": plans[key], "worked_answer": gold.get(key)}
         if model:
-            review = model.ask(PROMPT, packet)
+            review = normalize(model.ask(PROMPT, packet))
             worked = packet["worked_answer"]
             test_inapplicable = worked is not None and not any(
                 entry.get("status") == "proposed"
@@ -84,16 +94,20 @@ def main():
                 repair = (PROMPT + " Correct the previous review using the supplied original packet. "
                           "Every dimension requires a reason string, including inapplicable tests. "
                           "Copy ask quotes exactly. Validation error: " + str(error))
-                review = model.ask(repair, {"packet": packet, "previous_review": review})
+                review = normalize(model.ask(repair, {"packet": packet, "previous_review": review}))
                 try:
                     validate(review, question, test_inapplicable=test_inapplicable)
                 except ValueError as second:
-                    raise ValueError(f"{key}: judge repair failed: {second}") from second
+                    failed.append(f"{key}: {second}")
+                    continue
             packet["judge"] = review
         suffix = "review" if model else "packet"
         (args.destination / f"{key}.{suffix}.json").write_text(
             json.dumps(packet, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"{len(sample)} {'reviews' if model else 'ungraded packets'} written.")
+    print(f"{len(sample) - len(failed)} {'reviews' if model else 'ungraded packets'} written.")
+
+    if failed:
+        raise SystemExit("Unresolved judgments: " + ", ".join(failed))
 
 
 if __name__ == "__main__":
