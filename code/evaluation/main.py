@@ -1,0 +1,239 @@
+"""Audit CSV plans against evidence and scored agent traces."""
+import argparse
+from collections import Counter, defaultdict
+import csv
+from decimal import Decimal
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from archive import Archive, read_csv
+from decision import OPERATORS, placement_conflicts
+from main import FIELDS, ROOT
+
+
+def number(value):
+    return Decimal(str(value))
+
+
+def check_case(request, plan, trace, archive):
+    issues = []
+    context = archive.case(request)
+    sources = {request["case_id"]}
+    grouped = defaultdict(list)
+    for record in context["deliveries"]:
+        scope, ad = record["scope"]["scope_id"], record["ad"]
+        grouped[(scope, ad["ad_id"])].append(record)
+        sources.update((scope, ad["ad_id"], record["delivery"]["delivery_id"]))
+        sources.update(row["report_id"] for row in (record["outcome"], record["secondary"]) if row)
+        if record["limit"]:
+            sources.add(record["limit"]["limit_id"])
+        sources.update(row["comparison_id"] for row in record["comparisons"])
+        sources.update(row["segment_report_id"] for row in record["segments"])
+
+    def check(condition, issue):
+        if not condition:
+            issues.append(issue)
+
+    check(bool(context["brief"]) and trace["brief_retrieved"], "Campaign brief missing")
+    check(trace["as_of"] == request["as_of"] and trace["evidence"] == context["deliveries"],
+          "Trace evidence differs from cutoff query")
+    check(trace["plan"] == plan, "CSV and trace plans differ")
+    refs = {item["source_id"] for item in plan["evidence_refs_json"]}
+    check(refs <= sources and request["case_id"] in refs, "Citations include unavailable or unrelated IDs")
+    metrics = {(item["scope"]["scope_id"], item["ad_variant_id"]): item
+               for item in plan["decision_metrics_json"]}
+    check(set(metrics) == set(grouped), "Decision metric coverage differs from delivered placements")
+    confirmed_rates = {}
+    for key, records in grouped.items():
+        item = metrics.get(key)
+        if not item:
+            continue
+        raw = [row["secondary"] for row in records]
+        valid = [row for row in raw if row and row["numerator"] is not None and row["denominator"]]
+        if len(valid) == len(raw):
+            rate = number(sum(row["numerator"] for row in valid)) * 100 / sum(
+                row["denominator"] for row in valid)
+            confirmed_rates[key] = rate
+            secondary = item["secondary"]
+            expected = OPERATORS[request["secondary_operator"]](rate, number(request["secondary_limit_pct"]))
+            check(secondary["meets_limit"] is expected and secondary["status"] == "confirmed"
+                  and secondary["value"] is not None and abs(number(secondary["value"]) - rate) <= number("0.005"),
+                  f"Secondary arithmetic or threshold mismatch for {key}")
+        else:
+            check(item["secondary"]["meets_limit"] is None, f"Unsettled secondary declared a pass or fail for {key}")
+        outcome = [row["outcome"] for row in records]
+        if all(row and row["count"] is not None for row in outcome):
+            count = sum(row["count"] for row in outcome)
+            spend = sum(number(row["delivery"]["spend_usd"]) for row in records)
+            primary = item["primary"]
+            if count and spend and request["objective"] == "cost_per_outcome":
+                check(primary["value"] is not None and abs(number(primary["value"]) - spend / count) <= number("0.005"),
+                      f"Cost per qualifying outcome mismatch for {key}")
+            if request["objective"] == "max_confirmed_outcomes":
+                check(primary["value"] == count, f"Confirmed outcome mismatch for {key}")
+    by_scope = Counter()
+    placed = set()
+    budget = number(request["budget_usd"])
+    quote = trace.get("quoted_booking")
+    if quote is not None:
+        projected = {(entry["scope_id"], entry["ad_id"]): entry for entry in quote}
+        check(len(projected) == len(quote) == len(plan["allocations_json"]), "Quoted booking coverage mismatch")
+        if quote:
+            numerator = sum(entry["numerator"] for entry in quote)
+            denominator = sum(entry["denominator"] for entry in quote)
+            check(denominator > 0 and OPERATORS[request["secondary_operator"]](
+                number(numerator) * 100 / denominator, number(request["secondary_limit_pct"])),
+                "Quoted rollout breaches the combined secondary limit")
+            local_cap = re.search(r"(\d+(?:\.\d+)?)% uninstall cap in every funded market",
+                                  request["question"], re.I)
+            if local_cap:
+                by_market = defaultdict(lambda: [0, 0])
+                for entry in quote:
+                    by_market[entry["scope_id"]][0] += entry["numerator"]
+                    by_market[entry["scope_id"]][1] += entry["denominator"]
+                check(all(den > 0 and num * 100 <= number(local_cap[1]) * den
+                          for num, den in by_market.values()), "Quoted rollout breaches a local secondary cap")
+    for allocation in plan["allocations_json"]:
+        key = allocation["scope"]["scope_id"], allocation["ad_variant_id"]
+        amount = number(allocation["allocation_usd"])
+        check(key not in placed and amount > 0, f"Nonpositive or duplicate allocation for {key}")
+        placed.add(key)
+        by_scope[key[0]] += amount
+        if key not in grouped:
+            issues.append(f"Unobserved allocation {key}")
+            continue
+        records = grouped[key]
+        first = records[0]
+        check(first["scope"]["eligible"] == 1 and first["ad"]["ad_source"] == "campaign"
+              and first["ad"]["campaign_id"] == request["campaign_id"], f"Ineligible allocation for {key}")
+        check(not placement_conflicts(records), f"Creative handoff violated for {key}")
+        rate = confirmed_rates.get(key)
+        if quote is None:
+            check(rate is not None and OPERATORS[request["secondary_operator"]](
+                rate, number(request["secondary_limit_pct"])), f"Unsupported secondary metric for {key}")
+            check(all(row["outcome"] and row["outcome"]["count"] is not None for row in records),
+                  f"Unsettled outcomes for funded {key}")
+            if trace["terms"].get("fixed_booking"):
+                check(bool(first["limit"]) and amount == number(first["limit"]["max_spend_usd"])
+                      and len(plan["allocations_json"]) == 1, f"Indivisible block terms violated for {key}")
+        else:
+            match = projected.get(key)
+            check(match is not None and amount == number(match["spend"]),
+                  f"Quoted price mismatch for {key}")
+        bound = first["limit"]
+        if bound:
+            cap, capacity = bound["max_spend_usd"], bound["remaining_capacity"]
+            if cap is not None:
+                check(amount <= number(cap), f"Exceeded current ad cap for {key}")
+            if capacity is not None and all(row["outcome"] and row["outcome"]["count"] is not None for row in records):
+                historic_spend = sum(number(row["delivery"]["spend_usd"]) for row in records)
+                check(bool(historic_spend) and amount * sum(row["outcome"]["count"] for row in records)
+                      <= capacity * historic_spend, f"Exceeded historical capacity estimate for {key}")
+    for scope in context["scopes"]:
+        cap = scope["max_spend_usd"]
+        if cap is not None:
+            check(by_scope[scope["scope_id"]] <= number(cap), f"Exceeded shared scope cap {scope['scope_id']}")
+    remaining = number(plan["unallocated_budget_usd"])
+    check(remaining >= 0 and sum(by_scope.values()) + remaining == budget, "Budget does not reconcile")
+    tests = defaultdict(set)
+    for record in context["deliveries"]:
+        for row in record["comparisons"]:
+            tests[row["comparison_id"]].add(row["arm_id"])
+    analyzed = set()
+    for comparison in plan["comparisons_json"]:
+        if comparison["status"] == "analyzed":
+            test = comparison["comparison_id"]
+            analyzed.add(test)
+            check(len(tests.get(test, ())) >= 2 and set(comparison["arms"]) == tests[test],
+                  f"Incorrect reported arms for {test}")
+        else:
+            check(comparison["comparison_id"] is None and len(comparison["arms"]) == 2
+                  and bool(comparison.get("decision_rule")), "Invalid proposed test")
+            if "estimated_cost_usd" in comparison:
+                check(comparison["fits_budget"] == (number(comparison["estimated_cost_usd"]) <= remaining),
+                      "Proposed test budget check disagrees with plan")
+    check(analyzed == {key for key, arms in tests.items() if len(arms) >= 2},
+          "Missing available completed comparison")
+    for creative in plan["creative_recommendations_json"]:
+        ad = creative["ad_variant_id"]
+        check(ad is None or ad in refs, "Creative recommendation has no cited variant")
+        check(bool(creative["reference"]), "Creative recommendation lacks a reference")
+    return issues
+
+
+def evaluate(dataset, requests_file, output, reports):
+    requests = read_csv(dataset / requests_file)
+    archive = Archive(dataset)
+    with output.open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if tuple(reader.fieldnames) != FIELDS:
+            raise ValueError("Wrong output header")
+        plans = {}
+        for row in reader:
+            if row["case_id"] in plans:
+                raise ValueError("Duplicate case ID")
+            for key in FIELDS:
+                if key.endswith("_json"):
+                    row[key] = json.loads(row[key])
+                    if not isinstance(row[key], list) or not all(isinstance(x, dict) for x in row[key]):
+                        raise ValueError(f"{key} must be an array of objects")
+            row["unallocated_budget_usd"] = float(row["unallocated_budget_usd"])
+            plans[row["case_id"]] = row
+    traces = {}
+    for line in (reports / "scored_traces.jsonl").read_text(encoding="utf-8").splitlines():
+        trace = json.loads(line)
+        if trace["case_id"] in traces:
+            raise ValueError("Duplicate trace")
+        traces[trace["case_id"]] = trace
+    if set(plans) != {r["case_id"] for r in requests} or set(traces) != set(plans):
+        raise ValueError("Case coverage is inconsistent")
+    lines = ["# Scored run evaluation", "",
+             "PASS indicates that the automated evidence and arithmetic checks passed. "
+             "Qualitative creative accuracy and alternative plans require separate review.", "",
+             "| Case | Verdict | Checks and findings |", "| --- | --- | --- |"]
+    failures = 0
+    for request in requests:
+        key = request["case_id"]
+        issues = check_case(request, plans[key], traces[key], archive)
+        verdict = "FAIL" if issues else "PASS"
+        failures += bool(issues)
+        message = "; ".join(issues) if issues else (
+            f"Cutoff evidence and citations checked. {len(plans[key]['allocations_json'])} funded placements, "
+            f"{len(plans[key]['comparisons_json'])} comparisons, budget reconciled.")
+        lines.append(f"| {key} | {verdict} | {message.replace('|', '/')} |")
+    lines.extend(("", f"**{len(requests) - failures} passed, {failures} failed.**", ""))
+    (reports / "evaluation.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
+    meta = json.loads((reports / "scored_metadata.json").read_text(encoding="utf-8"))
+    usage = meta["usage"]
+    count = meta["request_count"]
+    tokens = usage["input_tokens"] + usage["output_tokens"]
+    input_rate, output_rate = os.getenv("ORCHESTRATE_INPUT_PER_MTOK"), os.getenv("ORCHESTRATE_OUTPUT_PER_MTOK")
+    cost = (usage["input_tokens"] * float(input_rate) + usage["output_tokens"] * float(output_rate)) / 1e6 \
+        if input_rate and output_rate else 0 if not usage["calls"] else None
+    (reports / "usage_report.md").write_text(
+        "# Full-run usage\n\n"
+        f"- Requests: {count}\n- Provider: {meta['provider'] if meta['model'] else 'None'}\n"
+        f"- Model: {meta['model'] or 'None (evidence-only run)'}\n"
+        f"- Model calls: {usage['calls']} ({usage['failures']} failed)\n"
+        f"- Failure categories: {usage.get('errors') or 'None'}\n"
+        f"- Input tokens: {usage['input_tokens']}\n- Output tokens: {usage['output_tokens']}\n"
+        f"- Total tokens: {tokens}\n- Average tokens per request: {tokens / max(count, 1):.2f}\n"
+        + (f"- Estimated total cost: ${cost:.6f}\n- Estimated cost per request: ${cost / max(count, 1):.6f}\n"
+           if cost is not None else "- Estimated cost: unavailable without both model token prices\n"),
+        encoding="utf-8", newline="\n")
+    print(f"{len(requests) - failures} passed, {failures} failed")
+    return failures
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", type=Path, default=ROOT / "dataset")
+    parser.add_argument("--requests", default="marketing_requests.csv")
+    parser.add_argument("--output", type=Path, default=ROOT / "output.csv")
+    parser.add_argument("--report-dir", type=Path, default=Path(__file__).parent)
+    options = parser.parse_args()
+    sys.exit(bool(evaluate(options.dataset, options.requests, options.output, options.report_dir)))

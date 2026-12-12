@@ -1,0 +1,53 @@
+# HackerRank Orchestrate campaign agent
+
+## Setup and run
+
+Use Python 3.11 or newer. From the checkout root:
+
+```powershell
+python -m pip install -r code/requirements.txt
+python code/main.py
+python code/evaluation/main.py
+```
+
+The runner reads the kickoff inputs from `dataset/` and generates `output.csv` at the checkout root. It writes one JSONL trace per scored request and run metadata under `code/evaluation/`. The evaluator writes the per-case verdict and usage reports there. To use an extracted code ZIP, put its files in `code/` beside the original `dataset/` or use the explicit paths shown by `--help`.
+
+## Gemini endpoint
+
+Create a key in Google AI Studio at https://aistudio.google.com/apikey. In the PowerShell window that will run the agent, set the following variables. The prompt keeps the API key out of the command history.
+
+```powershell
+$env:ORCHESTRATE_MODEL = 'gemini-2.5-flash'
+$env:ORCHESTRATE_MODEL_PROVIDER = 'Google Gemini'
+$env:ORCHESTRATE_MODEL_URL = 'https://generativelanguage.googleapis.com/v1beta/openai'
+$env:ORCHESTRATE_MODEL_KEY = [System.Net.NetworkCredential]::new(
+    '', (Read-Host 'Gemini API key' -AsSecureString)
+).Password
+python code/smoke_model.py
+```
+
+The smoke test runs one request with a local image and confirms the endpoint can return a JSON observation. Confirm text and vision access before running the samples. Check the provider's rate limits and pricing before the 500-case run. If applicable, set `ORCHESTRATE_INPUT_PER_MTOK` and `ORCHESTRATE_OUTPUT_PER_MTOK` to the prices in USD per million tokens for the selected tier. Run the agent and evaluator in the same shell so the evaluator has those rates. A run without a configured model is an evidence-only baseline. The usage report records successful and failed calls for the actual run.
+
+Use the worked requests for the first model-backed run:
+
+```powershell
+New-Item -ItemType Directory -Force .run | Out-Null
+python code/main.py --require-model --requests sample_marketing_requests.csv --output .run/model-sample.csv --report-dir .run/model-sample
+python code/evaluation/main.py --requests sample_marketing_requests.csv --output .run/model-sample.csv --report-dir .run/model-sample
+```
+
+Use `python code/main.py --require-model` for the model-backed scored run after validating the sample.
+
+## Decision and evaluation
+
+The evidence tools index the local SQLite archive and use each case's reporting cutoff. The decision engine combines eligible placements under budget and current caps. It enumerates explicit quoted alternatives and combinations if they have fixed projected outcomes. Unsettled or unsupported performance cannot qualify a historical placement for spend. Text interpretation and creative recommendations use the configured model when available. Videos are sampled from local files using timestamped report ranges. The model receives JPEG frames in asset order and source IDs it can cite.
+
+Completed comparisons use deliveries assigned to each arm. The findings report arm spend, qualifying outcomes, the secondary numerator and denominator, and the recorded assignment and controls. Proposed tests hold the listed controls constant and use the originating request's objective and secondary limit as a switch rule. The evaluator checks evidence coverage, the emitted CSV against the traces, raw metric arithmetic, eligibility, caps, quote feasibility, budgets, citations, and comparison coverage. These checks do not estimate the challenge leaderboard score or independently validate every visual claim.
+
+The evidence-only run is reproducible. Provider model updates and responses can vary even at temperature zero. The model adapter caches identical requests in memory for a run, and tracks calls, failures and token counts. Rerun the complete workflow after changing the model or decision logic. Preserve the scored traces and evaluator reports from the run that produced the submitted CSV.
+
+## Worked example and edge checks
+
+```powershell
+python code/check_samples.py
+```

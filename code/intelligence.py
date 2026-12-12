@@ -1,0 +1,123 @@
+"""Configurable multimodal interpretation and local asset inspection."""
+import base64
+import hashlib
+import io
+import json
+import os
+import subprocess
+from time import sleep
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+class Model:
+    def __init__(self):
+        self.name = os.getenv("ORCHESTRATE_MODEL", "")
+        self.base_url = os.getenv("ORCHESTRATE_MODEL_URL", "https://api.openai.com/v1").rstrip("/")
+        self.key = os.getenv("ORCHESTRATE_MODEL_KEY", "") or os.getenv("OPENAI_API_KEY", "")
+        self.provider = os.getenv("ORCHESTRATE_MODEL_PROVIDER", "OpenAI-compatible")
+        self.usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0,
+                      "failures": 0, "errors": {}}
+        self.cache = {}
+
+    def ask(self, instruction, data, images=()):
+        if not self.name:
+            return {}
+        payload = json.dumps(data, ensure_ascii=False, default=str)
+        key = (instruction, payload, tuple(hashlib.sha256(image).digest() for image in images))
+        if key in self.cache:
+            return self.cache[key]
+        content = [{"type": "text", "text": payload}]
+        for image in images:
+            encoded = base64.b64encode(image).decode("ascii")
+            content.append({"type": "image_url",
+                            "image_url": {"url": f"data:image/jpeg;base64,{encoded}"}})
+        body = {"model": self.name, "temperature": 0, "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": instruction},
+                             {"role": "user", "content": content}]}
+        headers = {"Content-Type": "application/json"}
+        if self.key:
+            headers["Authorization"] = f"Bearer {self.key}"
+        request = Request(f"{self.base_url}/chat/completions", json.dumps(body).encode(),
+                          headers=headers)
+        for attempt in range(3):
+            self.usage["calls"] += 1
+            try:
+                with urlopen(request, timeout=45) as response:
+                    result = json.load(response)
+                usage = result.get("usage") or {}
+                self.usage["input_tokens"] += usage.get("prompt_tokens") or 0
+                self.usage["output_tokens"] += usage.get("completion_tokens") or 0
+                parsed = json.loads(result["choices"][0]["message"]["content"])
+                if not isinstance(parsed, dict):
+                    raise ValueError("Model output must be an object")
+                self.cache[key] = parsed
+                return parsed
+            except HTTPError as error:
+                kind = f"HTTP {error.code}"
+                retry = error.code in (429, 500, 502, 503, 504)
+                raw_delay = error.headers.get("Retry-After", "")
+                delay = int(raw_delay) if raw_delay.isdigit() else 2 ** (attempt + 1)
+                error.close()
+            except (OSError, KeyError, IndexError, TypeError, ValueError) as error:
+                kind = type(error).__name__
+                retry, delay = False, 0
+            self.usage["failures"] += 1
+            errors = self.usage["errors"]
+            errors[kind] = errors.get(kind, 0) + 1
+            if not retry or attempt == 2:
+                return {}
+            sleep(min(delay, 15))
+        return {}
+
+
+def jpeg(image):
+    image = image.convert("RGB")
+    image.thumbnail((640, 640))
+    buffer = io.BytesIO()
+    image.save(buffer, format="JPEG", quality=80)
+    return buffer.getvalue()
+
+
+class MediaInspector:
+    def __init__(self, archive):
+        self.archive = archive
+        self.cache = {}
+
+    def inspect(self, ad, segments, decode=False):
+        timestamps = sorted({0.0, *(round((s["segment_start_ms"] + s["segment_end_ms"]) / 2000, 2)
+                                     for s in segments)})
+        observations, images = [], []
+        for path in self.archive.media_paths(ad):
+            key = (path, tuple(timestamps) if path.suffix == ".mp4" else (), decode)
+            if key not in self.cache:
+                self.cache[key] = self.read(path, timestamps, decode)
+            observation, frames = self.cache[key]
+            observations.append(observation)
+            images.extend(frames)
+        return observations, images
+
+    def read(self, path, timestamps, decode):
+        from PIL import Image
+        digest = hashlib.file_digest
+        with path.open("rb") as stream:
+            checksum = digest(stream, "sha256").hexdigest()
+        observation = {"asset": path.relative_to(self.archive.directory).as_posix(),
+                       "sha256": checksum, "frames": []}
+        if path.suffix != ".mp4":
+            with Image.open(path) as image:
+                observation["dimensions"] = image.size
+                return observation, [jpeg(image)] if decode else []
+        if not decode:
+            return observation, []
+        import imageio_ffmpeg
+        frames = []
+        for seconds in timestamps:
+            options = [imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-ss", str(seconds),
+                       "-i", str(path), "-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-"]
+            result = subprocess.run(options, capture_output=True, timeout=20, check=False)
+            if result.returncode == 0 and result.stdout:
+                with Image.open(io.BytesIO(result.stdout)) as image:
+                    frames.append(jpeg(image))
+                observation["frames"].append(seconds)
+        return observation, frames

@@ -5,3 +5,7 @@
 /submission-stage/
 /code.zip
 /output.csv
+/code/**/__pycache__/
+/code/evaluation/scored_traces.jsonl
+/code/evaluation/scored_metadata.json
+/.run/
