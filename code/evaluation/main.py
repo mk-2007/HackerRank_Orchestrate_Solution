@@ -23,6 +23,8 @@ def check_case(request, plan, trace, archive):
     issues = []
     context = archive.case(request)
     sources = {request["case_id"]}
+    if context["peer_ad"]:
+        sources.add(context["peer_ad"]["ad_id"])
     grouped = defaultdict(list)
     for record in context["deliveries"]:
         scope, ad = record["scope"]["scope_id"], record["ad"]
@@ -190,11 +192,27 @@ def check_case(request, plan, trace, archive):
         ad = creative["ad_variant_id"]
         check(ad is None or ad in refs, "Creative recommendation has no cited variant")
         check(bool(creative["reference"]), "Creative recommendation lacks a reference")
+    observation = trace.get("creative_observation")
+    if observation:
+        asset = next((item for item in trace["media"] if item["asset"] == observation["asset"]
+                      and item.get("ad_variant_id") == observation["ad_id"]), None)
+        point = observation["second"]
+        check(bool(asset) and (point in asset["frames"] if point is not None else "dimensions" in asset),
+              "Creative observation cites an asset or frame absent from the inspected inputs")
+        check(any(item.get("source_id") in refs and observation["asset"] in item["reference"]
+                  and observation["detail"] in item["reference"]
+                  for item in plan["creative_recommendations_json"]),
+              "Creative observation is missing from the cited recommendation")
     return issues
 
 
-def evaluate(dataset, requests_file, output, reports, expected_output=None):
+def evaluate(dataset, requests_file, output, reports, expected_output=None, case_ids=()):
     requests = read_csv(dataset / requests_file)
+    if case_ids:
+        wanted = set(case_ids)
+        requests = [request for request in requests if request["case_id"] in wanted]
+        if {request["case_id"] for request in requests} != wanted:
+            raise ValueError("One or more requested case IDs are absent from the input CSV")
     archive = Archive(dataset)
     with output.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
@@ -222,6 +240,8 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None):
     expected = {}
     if expected_output:
         expected = {row["case_id"]: row for row in read_csv(expected_output)}
+        if case_ids:
+            expected = {key: row for key, row in expected.items() if key in wanted}
         if set(expected) != set(plans):
             raise ValueError("Worked answer case coverage is inconsistent")
 
@@ -282,6 +302,7 @@ if __name__ == "__main__":
     parser.add_argument("--output", type=Path, default=ROOT / "output.csv")
     parser.add_argument("--report-dir", type=Path, default=Path(__file__).parent)
     parser.add_argument("--expected-output", type=Path, help="Compare allocations against worked answers")
+    parser.add_argument("--case", action="append", default=[], help="Audit one case ID; repeat to select several")
     options = parser.parse_args()
     sys.exit(bool(evaluate(options.dataset, options.requests, options.output, options.report_dir,
-                           options.expected_output)))
+                           options.expected_output, options.case)))

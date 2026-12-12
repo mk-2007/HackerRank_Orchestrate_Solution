@@ -1,5 +1,6 @@
 """Read-only access to the campaign archive."""
 import csv
+import re
 import sqlite3
 from collections import defaultdict
 from pathlib import Path
@@ -97,8 +98,23 @@ class Archive:
                         if item["reported_on"] <= cutoff
                     ],
                 })
+        peer_ad = None
+        question = request["question"].lower()
+        if re.search(r"\bpeer\b", question):
+            peers = [row for rows in self.tables["ads"].values() for row in rows
+                     if row["ad_source"] == "peer" and row["campaign_id"] == request["campaign_id"]]
+            named = [ad for ad in peers if ad["brand"] and ad["brand"].lower() in question]
+            related = {item["ad"]["ad_id"] for item in deliveries
+                       if item["delivery"]["delivery_id"] in question}
+            terms = set(re.findall(r"[a-z]{4,}", question))
+
+            def relevance(ad):
+                copy = set(re.findall(r"[a-z]{4,}", (ad["ad_copy"] or "").lower()))
+                return ad["ad_id"] in related, len(terms & copy)
+
+            peer_ad = max(named or peers, key=relevance, default=None)
         return {"request": request, "scopes": scopes, "deliveries": deliveries,
-                "brief": self.briefs.get(request["campaign_id"], "")}
+                "brief": self.briefs.get(request["campaign_id"], ""), "peer_ad": peer_ad}
 
     def media_paths(self, ad):
         for relative in (ad["media_path"] or "").splitlines():

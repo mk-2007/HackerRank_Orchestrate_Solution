@@ -159,25 +159,30 @@ def test_feasibility(notes, request, unallocated):
     return schedule(estimate, sample, total, daily)
 
 
-def usable_creative_observation(observation, selected_ad, known_sources, question):
-    source = observation.get("source_id")
-    reference = observation.get("reference")
-    change = observation.get("proposed_change")
-    if not isinstance(source, str) or source not in known_sources:
-        return False
-    if not all(isinstance(text, str) and text.strip() for text in (reference, change)):
-        return False
-    if re.fullmatch(r"(?:case|ad|scope|delivery|video-segment)_\d+", reference.strip()):
-        return False
-    mentioned_ads = set(re.findall(r"\bad_\d+\b", f"{reference} {change}"))
-    if "peer" not in question and (
-        mentioned_ads - {selected_ad} or source.startswith("ad_") and source != selected_ad
-    ):
-        return False
-    return not re.search(
-        r"\$\s*\d|\b(?:unallocated|unused budget|budget limit|verified|allocate|commit the budget)\b",
-        change, re.I,
+def creative_observation(model, views, frames):
+    if not frames:
+        return None
+    result = model.ask(
+        "Inspect the numbered images. Return one JSON object with frame as a one-based integer and "
+        "detail as a brief literal description of a visible product, action, or legible on-screen text. "
+        "Prefer a concrete product interaction and transcribe visible text only when legible. "
+        "For video, prefer a later image when it contains a clearer product action. "
+        "Do not recommend a budget, infer performance, or explain the campaign. "
+        "Return {} if there is no clear detail.",
+        {"images": [{"frame": index, "second": view["second"]}
+                    for index, view in enumerate(views, 1)]},
+        frames,
     )
+    frame = result.get("frame")
+    detail = result.get("detail")
+    if type(frame) is not int or not 1 <= frame <= len(views):
+        return None
+    if not isinstance(detail, str) or not 8 <= len(detail.strip()) <= 240:
+        return None
+    if re.search(r"\b(?:case|scope|delivery|video-segment|ad)_\d+\b|\b(?:allocate|unallocated)\b",
+                 detail, re.I):
+        return None
+    return {**views[frame - 1], "detail": detail.strip()}
 
 
 def plan_case(archive, inspector, model, request):
@@ -191,6 +196,8 @@ def plan_case(archive, inspector, model, request):
     evidence = {}
     media = []
     creative = []
+    vision = None
+    supporting_notes = []
 
     def cite(source, detail):
         evidence.setdefault(source, detail)
@@ -233,18 +240,29 @@ def plan_case(archive, inspector, model, request):
         for item in context["deliveries"]:
             entry = all_ads.setdefault(item["ad"]["ad_id"], (item["ad"], []))
             entry[1].extend(item["segments"])
+        peer_requested = bool(re.search(r"\bpeer\b", question))
+        peer_ad = context["peer_ad"]
+        peer = peer_ad["ad_id"] if peer_ad else None
+        if peer:
+            all_ads.setdefault(peer, (peer_ad, []))
+        review_ad = peer if peer_requested and peer else ad["ad_id"]
+        best = max((row for row in segments if row["playbacks_at_start"]),
+                   key=lambda row: row["cta_clicks"] / row["playbacks_at_start"], default=None)
         frames = []
+        views = []
         for current_ad, current_segments in all_ads.values():
-            assets, images = inspector.inspect(current_ad, current_segments, decode=True)
+            inspect = current_ad["ad_id"] == review_ad
+            relevant = [best] if inspect and best and review_ad == ad["ad_id"] else current_segments[:2]
+            assets, images = inspector.inspect(current_ad, relevant, decode=inspect)
             for asset in assets:
+                points = asset["frames"] if asset["frames"] else [None] if inspect and "dimensions" in asset else []
                 media.append({"ad_variant_id": current_ad["ad_id"], **asset,
-                              "image_count": len(asset["frames"]) if asset["frames"] else
-                              int("dimensions" in asset)})
+                              "image_count": len(points)})
+                views.extend({"asset": asset["asset"], "second": point,
+                              "ad_id": current_ad["ad_id"]} for point in points)
             frames.extend(images)
         for current_ad, _ in all_ads.values():
             cite(current_ad["ad_id"], f"Catalog copy: {current_ad['ad_copy']} CTA: {current_ad['cta']}.")
-        best = max((row for row in segments if row["playbacks_at_start"]),
-                   key=lambda row: row["cta_clicks"] / row["playbacks_at_start"], default=None)
         if best:
             reference = f"{timestamp(best['segment_start_ms'])}-{timestamp(best['segment_end_ms'])}"
             cite(best["segment_report_id"], f"{reference}: {best['cta_clicks']} CTA clicks among "
@@ -253,6 +271,17 @@ def plan_case(archive, inspector, model, request):
                 "ad_variant_id": ad["ad_id"], "element": "video opening", "reference": reference,
                 "proposed_change": "Test the cited segment as the opener while preserving the approved copy and CTA.",
             }
+            if "per 100 playbacks" in question:
+                for row in sorted(segments, key=lambda item: item["segment_start_ms"]):
+                    if not row["playbacks_at_start"]:
+                        continue
+                    start = row["segment_start_ms"] / 1000
+                    end = row["segment_end_ms"] / 1000
+                    rate = 100 * row["cta_clicks"] / row["playbacks_at_start"]
+                    fact = (f"{start:g}–{end:g}s: {rate:.2f} CTA clicks per 100 starts "
+                            f"({row['cta_clicks']}/{row['playbacks_at_start']})")
+                    cite(row["segment_report_id"], fact)
+                    supporting_notes.append(f"{fact}.")
         elif ad["ad_copy"] or ad["cta"]:
             recommendation = {
                 "ad_variant_id": ad["ad_id"], "element": "copy", "reference": ad["ad_copy"] or ad["cta"],
@@ -266,25 +295,48 @@ def plan_case(archive, inspector, model, request):
                 "ad_variant_id": ad["ad_id"], "element": "opening message", "reference": asset,
                 "proposed_change": "Keep the existing asset as the control and test an explicit opening message.",
             }
-        observed = model.ask(
-            "Review the campaign request and attached local media. Images follow the asset and frame "
-            "order in media metadata. Return JSON with optional strings element, reference, "
-            "proposed_change, source_id. Use a real asset detail or exact copy. Propose a single "
-            "specific change that preserves the current approved elements. Cite only a supplied "
-            "ad ID or segment ID. Never claim to see a detail absent from the evidence.",
-            {"request": request, "selected_ad": ad["ad_id"], "media": media,
-             "catalog": [entry[0] for entry in all_ads.values()], "segments": segments,
-             "current_limit": first["limit"]}, frames,
+        visual_request = re.search(
+            r"\b(?:timestamp|opening(?: shot| scene| frame)?|footage|peer|video segment|"
+            r"what (?:played|to keep visible)|actual .{0,30}still|creative handoff|"
+            r"clip itself|image detail|creative edit|new creative|which still|framing)\b", question
         )
-        known_creative_sources = set(all_ads) | {row["segment_report_id"] for row in segments}
-        if usable_creative_observation(observed, ad["ad_id"], known_creative_sources, question):
-            for key in ("element", "reference", "proposed_change"):
-                if isinstance(observed.get(key), str) and observed[key].strip():
-                    recommendation[key] = observed[key]
-            source = observed["source_id"]
-            recommendation["source_id"] = source
-            detail = f"Creative observation: {observed['reference']}."
-            evidence[source] = f"{evidence[source]} {detail}" if source in evidence else detail
+        if visual_request:
+            vision = creative_observation(model, views[:6], frames[:6])
+        if vision:
+            source = vision["ad_id"]
+            point = vision["second"]
+            reference = vision["asset"]
+            if point is not None:
+                reference += f" at {point:g}s"
+                matching = [row for row in segments if source == ad["ad_id"] and
+                            row["segment_start_ms"] <= point * 1000 < row["segment_end_ms"]]
+                if matching:
+                    row = matching[0]
+                    source = row["segment_report_id"]
+                    cite(source, f"Cutoff playback record for {row['delivery_id']}, "
+                         f"{row['segment_start_ms']}–{row['segment_end_ms']} ms.")
+            detail = f"{reference}: {vision['detail']}"
+            element = "video opening" if point is not None else "image composition"
+            if vision["ad_id"] != ad["ad_id"]:
+                change = ("Test the same visual technique with the client's own product, "
+                          "keeping the current offer and CTA.")
+            elif point is not None:
+                change = "Test leading with the cited product moment while preserving the approved offer and CTA."
+            else:
+                change = "Test making the cited product detail more prominent while preserving the approved offer and CTA."
+            recommendation.update(element=element, reference=detail, proposed_change=change, source_id=source)
+            evidence[source] += f" Visible creative detail: {detail}."
+        if peer_requested and peer:
+            peer_record = next((item for item in context["deliveries"] if item["ad"]["ad_id"] == peer), None)
+            differences = [axis for axis in ("region", "audience", "channel", "device") if peer_record
+                           and first["scope"].get(axis) != peer_record["scope"].get(axis)]
+            basis = ("Different delivery dimensions: " + ", ".join(differences) if differences else
+                     "Matching peer delivery, offer and attribution are unverified")
+            supporting_notes.append(
+                f"Use the peer creative as inspiration only. {basis}. "
+                "A client performance benchmark requires comparable cohorts, offers and attribution."
+            )
+            recommendation["peer_copy"] = {"ad_variant_id": peer, "copy": peer_ad["ad_copy"]}
         creative.append(recommendation)
         if terms.get("requires_test") or any(word in question for word in
                 ("test", "experiment", "trial", "switch", "opening", "follow-up")):
@@ -312,7 +364,7 @@ def plan_case(archive, inspector, model, request):
             media.extend(assets)
             inspected.add(ad["ad_id"])
 
-    rationale_parts = []
+    rationale_parts = supporting_notes
     if quote and quote["entries"]:
         entries = quote["entries"]
         projected = sum(entry["outcomes"] for entry in entries)
@@ -385,5 +437,6 @@ def plan_case(archive, inspector, model, request):
     trace = {"case_id": request["case_id"], "as_of": request["as_of"],
              "brief_retrieved": bool(context["brief"]), "terms": terms,
              "evidence": context["deliveries"], "media": media, "plan": plan,
-             "quoted_booking": quote["entries"] if quote is not None else None}
+             "quoted_booking": quote["entries"] if quote is not None else None,
+             "creative_observation": vision, "peer_creative": context["peer_ad"]}
     return plan, trace

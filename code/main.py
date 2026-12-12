@@ -19,13 +19,19 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
-def run(dataset, requests_name, output, report_dir, require_model=False, model_cache=None):
+def run(dataset, requests_name, output, report_dir, require_model=False, model_cache=None,
+        case_ids=()):
     archive = Archive(dataset)
     model = Model(model_cache)
     if require_model and not model.name:
         raise ValueError("ORCHESTRATE_MODEL must be configured for a model-backed run")
     inspector = MediaInspector(archive)
     requests = read_csv(Path(dataset) / requests_name)
+    if case_ids:
+        wanted = set(case_ids)
+        requests = [request for request in requests if request["case_id"] in wanted]
+        if {request["case_id"] for request in requests} != wanted:
+            raise ValueError("One or more requested case IDs are absent from the input CSV")
     plans, traces = [], []
     for index, request in enumerate(requests, 1):
         unresolved = model.usage["unresolved"]
@@ -70,8 +76,10 @@ def main():
                         help="Stop before publication if the configured model is unavailable")
     parser.add_argument("--model-cache", type=Path, default=ROOT / ".run" / "model-cache",
                         help="Directory for completed model responses across attempts")
+    parser.add_argument("--case", action="append", default=[], help="Run one case ID; repeat to select several")
     args = parser.parse_args()
-    run(args.dataset, args.requests, args.output, args.report_dir, args.require_model, args.model_cache)
+    run(args.dataset, args.requests, args.output, args.report_dir, args.require_model, args.model_cache,
+        args.case)
 
 
 if __name__ == "__main__":
