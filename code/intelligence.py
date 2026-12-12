@@ -1,14 +1,16 @@
 """Configurable multimodal interpretation and local asset inspection."""
 import base64
 import hashlib
+from http.client import IncompleteRead
 import io
 import json
 import os
 from pathlib import Path
 import re
+from ssl import SSLCertVerificationError
 import subprocess
 from time import monotonic, sleep
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 
@@ -151,6 +153,11 @@ class Model:
             except HTTPError as error:
                 with error:
                     kind, retry, delay = http_retry(error, attempt)
+            except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
+                cause = getattr(error, "reason", error)
+                kind = f"transport: {type(cause).__name__}"
+                retry = not isinstance(cause, SSLCertVerificationError)
+                delay = 2 ** (attempt + 1)
             except ModelResponseError as error:
                 phase = "vision" if images else "text"
                 kind = f"{phase}: {error}"
