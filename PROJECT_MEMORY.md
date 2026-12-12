@@ -1,26 +1,38 @@
 # Project memory
 
-Update this file at each milestone with verification evidence, blockers, and the next runnable check. Keep the development transcript separately in the append-only log.
+The repository runs in four phases. For each phase, define the checks, run them in the terminal, inspect the output and traces, fix any mismatch, then run the checks again. Record evidence and the remaining work before advancing.
 
 ```mermaid
 flowchart TD
-    B["Architecture verified"] --> S["37 worked allocations matched"]
-    S --> A["500-case evidence-only audit passed"]
-    A --> M["Live text and vision smoke test pending"]
-    M --> L["Model-backed sample audit pending"]
-    L --> F["Model-backed scored run pending"]
-    F --> P["Final packaging and submission pending"]
-    T["Transcript recording active"] --> P
-    G["Personal solution remote configured"] --> F
+    P1["1. Evidence and decision baseline: passed"] --> P2["2. Live model calibration: in progress"]
+    P2 --> P3["3. Scored run and independent audit: pending"]
+    P3 --> P4["4. Reproduction and submission: pending"]
 ```
 
-| Item | State and evidence |
-| --- | --- |
-| Source checkout | Official kickoff snapshot with attribution and a fresh personal Git history. Working branch main tracks solution/main. The original starter remote is origin. |
-| Agent | Local CSV and SQLite evidence tools, cutoff filtering, confirmed metrics, shared and variant caps, fixed quote combinations, visual asset reads, and an optional OpenAI-compatible model client. |
-| Sample gate | All 37 worked allocations and unallocated amounts matched. Checked pending versus confirmed zero, eligibility thresholds, and aggregate versus local constraints for fixed booking combinations. |
-| Baseline scored gate | 500 unique output rows and 500 automated PASS verdicts. The local run inspected 65 distinct media assets and decoded video frames for 149 cases. Qualitative creative accuracy is outside this automated pass count. |
-| Model gate | Mocked transport, image payload, token counting, and caching passed. Live Gemini endpoint has not been verified. Next run code/smoke_model.py, then reproduce and audit the model-backed worked sample. |
-| Packaging | Baseline is a reproducible checkpoint. Final submission depends on a live model run, verification, and export of the finished development session. |
-| Transcript | Append-only log active. Coding-session export and scored decision traces are separate deliverables. |
-| Timing | Verify the live submission cutoff before relying on a wall-clock deadline. Reserve interview time after submission. |
+| Phase | Scope | Exit checks | State |
+| --- | --- | --- | --- |
+| 1. Evidence and decision baseline | Confirm the Python environment, read-only data tools, cutoff-aware metrics, caps, allocation, fixed bookings, CSV and evaluator. | Match the 37 worked allocations and remainders. Pass edge checks for pending versus zero, threshold boundaries and quoted bookings. Run the 500-case baseline, audit every row, and reproduce its bytes without changing kickoff data. | Passed. Results below. |
+| 2. Live model calibration | Validate Gemini access, request interpretation, creative grounding, checkpoints and quota handling. Fix discrepancies against worked answers before approving the model path. | Pass the one-image smoke test and the 37-case allocation comparison. Review cases that request creative observations or tests against the actual assets. Explain any fallbacks and record the call and token budget for Phase 3. | In progress. Live smoke and original sample complete. Corrected offline diagnostic matches all 37 allocations. Vision quality and the changed Chicago creative request remain open. |
+| 3. Scored run and independent audit | Confirm the model quota, generate the official 500-case CSV with traces, and review all cases with the evaluator. | Check exact coverage and schema, cited cutoff evidence, constraints, comparisons, and budget. Review qualitative findings by objective, creative requirement and failure mode, then rerun after fixes. Keep usage totals tied to the approved run. | Pending Phase 2. At current routing the baseline implies about 805 calls before retries. Re-estimate after narrowing the creative prompts. |
+| 4. Reproduction and submission | Freeze the approved run, reproduce from clean extraction, stage the code, output, reports and development transcript. | Verify the three upload artifacts and archive contents, preserve both scored and coding-session traces, check the live deadline, and obtain user approval for final submission. | Pending. Baseline archive reproduction was tested. Final artifacts and coding-session export are outstanding. |
+
+## Phase 1 record
+
+- Verified the Windows Python 3.11.9 virtual environment and media reader. Git main tracks solution/main.
+- Passed the 37 worked cases, including Starbucks at $55 in Boston, $110 in Seattle, and $15 unallocated.
+- Ran the 500-case baseline and evaluator in a fresh .run/phase1 directory. All 500 cases passed the automated checks. The generated CSV matched the earlier baseline byte for byte. SHA-256 is 02B463F347347457B1E8588D5CA551EA21B243CDDFF0637E3A83E98A4996669B.
+- Verified the kickoff dataset has no changes. Automated checks cover mechanics and do not determine leaderboard score or visual correctness.
+- No Phase 1 work remains.
+
+## Phase 2 iteration record
+
+1. The participant's Gemini 3.5 Flash-Lite smoke test described a real local image. The live sample completed after quota pacing and reused prior responses. Its original evaluator reported 37 PASS.
+2. Compared it directly against sample_output.csv. The original run matched 36 of 37. In the Chicago pickup request Gemini inferred a fixed booking from the existence of a slot, withdrew the supported $73, and passed the previous structural evaluator. Required evidence for model-derived booking terms and added a worked-answer evaluator option. The evaluator now flags the original mismatch.
+3. Replayed cached responses with network disabled. The repaired plan matches all 37 worked allocations and remainders. The corrected Chicago creative selection requires one fresh vision response for ad_06. The diagnostic used the evidence-only creative fallback for that one call.
+4. Reviewed cached creative outputs. Some repeated budget recommendations, cited bare IDs as visual references, or named unrelated ads. Added filtering for those cases. One cached observation passed the stronger filter. Next, narrow the model prompt to concrete observations in selected assets, rerun a small group of creative-dependent worked cases, and compare cited frames or copy with the assets. Then run the complete live sample again.
+
+## Operating notes
+
+- The key is confined to the participant's PowerShell. Workspace commands can audit written files and replay checkpoints. Live requests require the credentialed shell.
+- Keep .run/model-cache for successful provider responses. Never add the cache, generated CSV, virtual environment, or transcript to Git.
+- GitHub's solution remote is configured. The workspace has repeatedly failed to resolve GitHub, while the participant's PowerShell has published successfully.

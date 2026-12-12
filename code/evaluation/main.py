@@ -193,7 +193,7 @@ def check_case(request, plan, trace, archive):
     return issues
 
 
-def evaluate(dataset, requests_file, output, reports):
+def evaluate(dataset, requests_file, output, reports, expected_output=None):
     requests = read_csv(dataset / requests_file)
     archive = Archive(dataset)
     with output.open(encoding="utf-8", newline="") as stream:
@@ -219,6 +219,15 @@ def evaluate(dataset, requests_file, output, reports):
         traces[trace["case_id"]] = trace
     if set(plans) != {r["case_id"] for r in requests} or set(traces) != set(plans):
         raise ValueError("Case coverage is inconsistent")
+    expected = {}
+    if expected_output:
+        expected = {row["case_id"]: row for row in read_csv(expected_output)}
+        if set(expected) != set(plans):
+            raise ValueError("Worked answer case coverage is inconsistent")
+
+    def allocation_map(allocations):
+        return {(item["scope"]["scope_id"], item["ad_variant_id"]): number(item["allocation_usd"])
+                for item in allocations}
     lines = ["# Scored run evaluation", "",
              "PASS indicates that the automated evidence and arithmetic checks passed. "
              "Qualitative creative accuracy and alternative plans require separate review.", "",
@@ -227,6 +236,11 @@ def evaluate(dataset, requests_file, output, reports):
     for request in requests:
         key = request["case_id"]
         issues = check_case(request, plans[key], traces[key], archive)
+        if expected:
+            worked = expected[key]
+            if (allocation_map(plans[key]["allocations_json"]) != allocation_map(json.loads(worked["allocations_json"]))
+                    or number(plans[key]["unallocated_budget_usd"]) != number(worked["unallocated_budget_usd"])):
+                issues.append("Allocation or unallocated balance differs from the worked answer")
         verdict = "FAIL" if issues else "PASS"
         failures += bool(issues)
         message = "; ".join(issues) if issues else (
@@ -267,5 +281,7 @@ if __name__ == "__main__":
     parser.add_argument("--requests", default="marketing_requests.csv")
     parser.add_argument("--output", type=Path, default=ROOT / "output.csv")
     parser.add_argument("--report-dir", type=Path, default=Path(__file__).parent)
+    parser.add_argument("--expected-output", type=Path, help="Compare allocations against worked answers")
     options = parser.parse_args()
-    sys.exit(bool(evaluate(options.dataset, options.requests, options.output, options.report_dir)))
+    sys.exit(bool(evaluate(options.dataset, options.requests, options.output, options.report_dir,
+                           options.expected_output)))
