@@ -36,6 +36,36 @@ class MediaClearance(unittest.TestCase):
         self.assertTrue(requires_served_video("The approved slot requires the presenter on screen."))
         self.assertTrue(requires_served_video("The slot is cleared only for a playback window showing the title."))
         self.assertFalse(requires_served_video("A preview video is attached for production reference."))
+    def test_unverified_first_pass_can_clear_using_only_new_served_frames(self):
+        class DenserInspector:
+            def inspect(self, ad, segments, decode=False):
+                points = [0.0] + [(s["segment_start_ms"] + s["segment_end_ms"]) / 2000 for s in segments]
+                return [{"asset": ad["media_path"], "frames": points}], [b"frame"] * len(points)
+
+        class ReviewModel:
+            name = "fixture"
+
+            def __init__(self):
+                self.samples = []
+
+            def ask(self, prompt, payload, images):
+                points = [frame["second"] for frame in payload["frames"]]
+                self.samples.append(points)
+                if len(self.samples) == 1:
+                    return {"verdict": "unverified", "frames": [], "detail": "Caption unclear."}
+                return {"verdict": "cleared", "frames": [2], "detail": "The caption is readable."}
+
+        model = ReviewModel()
+        row = {"ad": {"ad_id": "ad_1", "media_path": "media/ad.mp4"},
+               "delivery": {"delivery_id": "delivery_1"},
+               "limit": {"limit_id": "limit_1", "reason": "The slot requires a readable caption on screen."},
+               "segments": [{"segment_start_ms": 2000, "segment_end_ms": 4000}]}
+        option = {"key": ("scope_1", "ad_1"), "eligible": True, "records": [row], "conflicts": []}
+        checks = verify_placement_media([option], DenserInspector(), model)
+        self.assertEqual(model.samples, [[3.0], [2.5, 3.5]])
+        self.assertTrue(option["eligible"])
+        self.assertEqual(checks[0]["proof"]["frames"][0]["second"], 3.5)
+
     def test_requires_indexed_proof_and_checks_raw_playback(self):
         row = {"ad": {"ad_id": "ad_1", "media_path": "media/ad.mp4"},
                "scope": {"scope_id": "scope_1"},
