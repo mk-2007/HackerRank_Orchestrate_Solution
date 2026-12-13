@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evaluation.relevance import check_placement_media
-from placement_media import requires_served_video, verify_placement_media
+from placement_media import denser_samples, requires_served_video, verify_placement_media
 
 
 class Inspector:
@@ -27,6 +27,11 @@ class FixtureModel:
 
 
 class MediaClearance(unittest.TestCase):
+    def test_additional_samples_stay_inside_the_reported_window(self):
+        self.assertEqual(denser_samples([{"segment_start_ms": 400, "segment_end_ms": 2000}]), [
+            {"segment_start_ms": 400, "segment_end_ms": 1200},
+            {"segment_start_ms": 1200, "segment_end_ms": 2000},
+        ])
     def test_required_video_cues_survive_paraphrases(self):
         self.assertTrue(requires_served_video("The approved slot requires the presenter on screen."))
         self.assertTrue(requires_served_video("The slot is cleared only for a playback window showing the title."))
