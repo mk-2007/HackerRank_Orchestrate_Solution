@@ -5,6 +5,8 @@ from itertools import combinations
 import operator
 import re
 
+from placement_language import body_copy_conflict
+
 ZERO = Decimal(0)
 CENT = Decimal("0.01")
 OPERATORS = {"<=": operator.le, ">=": operator.ge, "<": operator.lt, ">": operator.gt,
@@ -104,6 +106,9 @@ def placement_conflicts(records):
     """Check explicit, mechanically verifiable requirements in current handoffs."""
     first = records[0]
     note = (first["limit"] or {}).get("reason") or ""
+    conflict = body_copy_conflict(note, first["ad"].get("ad_copy"))
+    if conflict:
+        return [conflict]
     lower = note.lower()
     media = (first["ad"]["media_path"] or "").splitlines()
     has_video = any(path.lower().endswith(".mp4") for path in media)

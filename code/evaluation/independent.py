@@ -4,6 +4,8 @@ import re
 from collections import defaultdict
 from decimal import Decimal
 
+from placement_language import body_copy_conflict
+
 
 def audit_connection(dataset):
     db = sqlite3.connect(":memory:", uri=True)
@@ -25,6 +27,18 @@ def audit(request, plan, db):
     if (any(not a.is_finite() or a <= 0 for a in amounts) or not balance.is_finite()
             or balance < 0 or sum(amounts) + balance != money(request["budget_usd"])):
         errors.append("Independent budget reconciliation failed")
+    for allocation in allocations:
+        pair = allocation["scope"]["scope_id"], allocation["ad_variant_id"]
+        signed = db.execute("""
+            SELECT l.reason, a.ad_copy FROM ad_limits l JOIN ads a USING(ad_id)
+            WHERE l.scope_id=? AND l.ad_id=? AND l.reported_on<=?
+                  AND (l.effective_on IS NULL OR l.effective_on<=?)
+            ORDER BY coalesce(l.effective_on, '') DESC, l.reported_on DESC,
+                     CAST(substr(l.limit_id,instr(l.limit_id,'_')+1) AS INTEGER) DESC
+            LIMIT 1
+        """, (*pair, cutoff, cutoff)).fetchone()
+        if signed and body_copy_conflict(signed["reason"], signed["ad_copy"]):
+            errors.append(f"Funded ad violates the signed body-copy requirement for {pair}")
     visible = {key}
     grouped = defaultdict(list)
     basis = """ FROM delivery_report d JOIN case_scopes s USING(scope_id)
