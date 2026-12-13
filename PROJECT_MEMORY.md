@@ -94,3 +94,7 @@ Nine calibration reviews completed. The tenth response contains a rationale expl
 ## Calibration review and pilot preparation
 
 Read all ten live judge reviews. Confirmed errors: case 636 explicitly states $10 headroom despite a partial verdict, and its recovery grade rejects identifiers present in the worked plan. Three allocation-only plans received test-quality scores. Case 11 was marked missing for wording that defines the success event. Judge scores are diagnostic pending calibration. Re-audited saved 500-case baseline: 500 passed. Fixed random seed 20261213 selected 25 scored requests in .run/pilot-cached/cases.txt. Cache-only replay hit a batch cache miss. Evidence-only dry run: 25 passed. Structured live pilot remains pending.
+
+## Recommendation relevance and 14:00 PKT submission cutoff
+
+The separate relevance check found three failures in the last worked run (34/37). The planner now cites the source of suggested edits and provides explicit copy for supported process-instruction requests. After repair, 37/37 passed with 540 matching metrics and both priced tests. Detected injected unsolicited edit, unsupported source and multi-variable experiment. Twenty-five scored pilot cases passed evidence-only with relevance enabled. Live structured pilot and genuine session export remain pending. The root baseline ZIP and CSV are the fallback for the 14:00 PKT cutoff.

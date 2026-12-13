@@ -475,6 +475,17 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                                                   "the same featured flavor and original caption.")
             supporting_notes.append("The finished test changed both cup composition and featured flavor. "
                                     "Its observed difference cannot isolate the effect of framing.")
+        if re.search(r"\b(?:testable sentence|sentence about|verification-message test)\b", question):
+            change = None
+            if "starter tests" in question:
+                change = "Run the starter tests after making the assigned change and before submitting it for review."
+            elif "verif" in question:
+                change = "After running the assigned workflow, verify that its output matches the expected result."
+            if change and ad["ad_copy"]:
+                recommendation.update(element="copy", reference=ad["ad_copy"], source_id=ad["ad_id"],
+                                      proposed_change=change)
+                cite(ad["ad_id"], f"Catalog copy: {ad['ad_copy']}")
+        recommendation.setdefault("source_id", ad["ad_id"])
         if edit_requested:
             creative.append(recommendation)
         if edit_requested and (terms.get("requires_test") or re.search(
@@ -492,6 +503,9 @@ def plan_case(archive, inspector, model, request, interpretation=None):
             if framing_test:
                 proposal["arms"] = ["single-cup framing", "multi-cup framing"]
                 proposal["held_fixed"].extend(["featured flavor", "caption", "spend per arm"])
+            if recommendation["element"] == "copy" and recommendation.get("source_id") == ad["ad_id"]:
+                proposal["arms"] = ["Current approved copy", "Revised copy: " + recommendation["proposed_change"]]
+                proposal["held_fixed"].extend(["visual asset", "spend per arm"])
             notes = sorted({item["limit"]["reason"] for item in context["deliveries"]
                             if item["limit"] and item["limit"]["reason"]})
             proposal.update(test_feasibility(notes, request, unallocated))

@@ -10,6 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from evaluation.relevance import check_relevance
 from evaluation.independent import audit, audit_connection
 from archive import Archive, read_csv
 from decision import OPERATORS, placement_conflicts
@@ -212,7 +213,7 @@ def check_case(request, plan, trace, archive):
     return issues
 
 
-def evaluate(dataset, requests_file, output, reports, expected_output=None, case_ids=()):
+def evaluate(dataset, requests_file, output, reports, expected_output=None, case_ids=(), relevance=False):
     requests = read_csv(dataset / requests_file)
     if case_ids:
         wanted = set(case_ids)
@@ -269,6 +270,8 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
             if (allocation_map(plans[key]["allocations_json"]) != allocation_map(json.loads(worked["allocations_json"]))
                     or number(plans[key]["unallocated_budget_usd"]) != number(worked["unallocated_budget_usd"])):
                 issues.append("Allocation or unallocated balance differs from the worked answer")
+        if relevance:
+            issues.extend(check_relevance(request["question"], plans[key], expected.get(key)))
         verdict = "FAIL" if issues else "PASS"
         failures += bool(issues)
         message = "; ".join(issues) if issues else (
@@ -316,6 +319,7 @@ if __name__ == "__main__":
     parser.add_argument("--report-dir", type=Path, default=Path(__file__).parent)
     parser.add_argument("--expected-output", type=Path, help="Compare allocations against worked answers")
     parser.add_argument("--case", action="append", default=[], help="Audit one case ID; repeat to select several")
+    parser.add_argument("--relevance", action="store_true", help="Audit recommendation and experiment alignment")
     options = parser.parse_args()
     sys.exit(bool(evaluate(options.dataset, options.requests, options.output, options.report_dir,
-                           options.expected_output, options.case)))
+                           options.expected_output, options.case, options.relevance)))
