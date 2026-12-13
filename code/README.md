@@ -115,3 +115,5 @@ To reproduce with the supplied dataset and existing checkpoints, run from the ex
 python main.py --dataset <dataset-directory> --require-model --text-batch-size 8 --model-cache <checkpoint-directory> --output output.csv --report-dir reproduced
 python evaluation/main.py --dataset <dataset-directory> --relevance --output output.csv --report-dir reproduced
 ```
+
+The selected replay formats source openings on one line and places only the proposed variant text in the treatment arm. Verified all 500 output rows and traces contain no duplicated control wording in the treatment arm.

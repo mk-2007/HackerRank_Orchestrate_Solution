@@ -90,6 +90,7 @@ def copy_edit(records, ad):
     if not action:
         return None
     opening = re.split(r"(?<=[.!?…])\s+", ad["ad_copy"].strip())[0]
+    opening = " ".join(opening.split())
     cta = f' Keep the CTA "{ad["cta"]}".' if ad["cta"] else ""
     return (f'Control keeps the current opening "{opening}" Variant: open with a direct invitation to the '
             f'counted action ({action}) before the current message. Use only approved offer terms.{cta}')

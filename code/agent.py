@@ -540,7 +540,7 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                 proposal["arms"] = ["single-cup framing", "multi-cup framing"]
                 proposal["held_fixed"].extend(["featured flavor", "caption", "spend per arm"])
             if recommendation["element"] == "copy" and recommendation.get("source_id") == ad["ad_id"]:
-                proposal["arms"] = ["Current approved copy", "Revised copy: " + recommendation["proposed_change"]]
+                proposal["arms"] = ["Current approved copy", "Revised copy: " + recommendation["proposed_change"].split("Variant: ", 1)[-1]]
                 proposal["held_fixed"].extend(["visual asset", "spend per arm"])
             notes = sorted({item["limit"]["reason"] for item in context["deliveries"]
                             if item["limit"] and item["limit"]["reason"]})
