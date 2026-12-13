@@ -6,6 +6,7 @@ from pathlib import Path
 
 from agent import batch_interpret, plan_case
 from archive import Archive, read_csv
+from enhance import enhance
 from intelligence import MediaInspector, Model
 
 FIELDS = (
@@ -20,7 +21,8 @@ def encode(value):
 
 
 def run(dataset, requests_name, output, report_dir, require_model=False, model_cache=None,
-        case_ids=(), text_batch_size=1):
+        case_ids=(), text_batch_size=1,
+        write=False, investigate_count=20, review=True):
     archive = Archive(dataset)
     model = Model(model_cache)
     if require_model and not model.name:
@@ -53,6 +55,13 @@ def run(dataset, requests_name, output, report_dir, require_model=False, model_c
                   f"reused responses: {model.reused['responses']}.", flush=True)
     if require_model and not model.cache:
         raise RuntimeError("No model responses were available for publication")
+    if write:
+        if not model.name:
+            raise ValueError("--enhance needs a configured model")
+        enhance({row["case_id"]: row for row in requests}, {t["case_id"]: t for t in traces},
+                model, investigate_count, review)
+        written = sum(t["writer"]["status"] == "written" for t in traces)
+        print(f"Model-written plans: {written}/{len(traces)}; the rest keep the verified fallback text.")
     with output.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(stream, fieldnames=FIELDS, lineterminator="\n")
         writer.writeheader()
@@ -85,9 +94,14 @@ def main():
     parser.add_argument("--case", action="append", default=[], help="Run one case ID; repeat to select several")
     parser.add_argument("--text-batch-size", type=int, choices=range(1, 9), default=1,
                         help="Interpret this many independent requests per text-model call")
+    parser.add_argument("--enhance", action="store_true",
+                        help="Investigate hard cases, write verified prose and review ask coverage")
+    parser.add_argument("--investigate", type=int, default=20, help="Hard cases given the tool loop")
+    parser.add_argument("--no-review", action="store_true", help="Skip the ask-coverage review")
     args = parser.parse_args()
     run(args.dataset, args.requests, args.output, args.report_dir, args.require_model, args.model_cache,
-        args.case, args.text_batch_size)
+        args.case, args.text_batch_size,
+        args.enhance, args.investigate, not args.no_review)
 
 
 if __name__ == "__main__":

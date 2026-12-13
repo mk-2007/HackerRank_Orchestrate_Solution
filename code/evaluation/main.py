@@ -277,7 +277,15 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
         message = "; ".join(issues) if issues else (
             f"Cutoff evidence and citations checked. {len(plans[key]['allocations_json'])} funded placements, "
             f"{len(plans[key]['comparisons_json'])} comparisons, budget reconciled.")
-        lines.append(f"| {key} | {verdict} | {message.replace('|', '/')} |")
+        trace = traces[key]
+        writer = trace.get("writer") or {}
+        steps = (f" Retrieval: brief and {len(trace['evidence'])} delivery records, "
+                 f"{len(plans[key]['evidence_refs_json'])} citations."
+                 f" Reasoning: {len(trace.get('investigation') or [])} investigation steps, "
+                 f"writer {writer.get('status', 'not run')}."
+                 f" Decision: {len(plans[key]['allocations_json'])} allocations, "
+                 f"${plans[key]['unallocated_budget_usd']:.2f} unallocated.")
+        lines.append(f"| {key} | {verdict} | {(message.rstrip('.') + '.' + steps).replace('|', '/')} |")
     lines.extend(("", f"**{len(requests) - failures} passed, {failures} failed.**", ""))
     (reports / "evaluation.md").write_text("\n".join(lines), encoding="utf-8", newline="\n")
     meta = json.loads((reports / "scored_metadata.json").read_text(encoding="utf-8"))

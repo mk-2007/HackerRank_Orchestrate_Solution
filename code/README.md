@@ -101,3 +101,21 @@ For a sample trial of expanded request interpretation set ORCHESTRATE_STRUCTURED
 ## Recommendation relevance
 
 Add --relevance to the evaluator to check that a creative recommendation cites its source, a proposed test varies one recommended element at a time, and an explicit request for a sentence produces a copy recommendation. With --expected-output, the evaluator also detects unsolicited and missing creative edits and experiments using the worked references. The checks cover identifiable failures in the output. Assess copy quality and whether the complete plan answers the brief during pilot review.
+
+## Model investigation, writing and coverage review (`--enhance`)
+
+Code decides every allocation and metric. With `--enhance`, the model then (1) investigates the 20 most
+complex cases through tools (list options, read a placement or ad, read comparisons, calculate), (2) writes
+the rationale, creative change and test arms five cases at a time, and (3) reviews each answer against its
+question for missed requests. Text with an unknown ID or number, a missing booking amount, funding language
+for an unfunded ad or a guaranteed-effect claim is rejected; after one repair the deterministic text is kept.
+These checks do not prove that every sentence is true, so sampled outputs still need manual review.
+
+```powershell
+py code/main.py --require-model --text-batch-size 8 --enhance
+py code/evaluation/main.py --relevance
+py -m unittest discover -s code/tests
+```
+
+Model wording can vary between runs; cached responses reproduce a completed run.
+
