@@ -1,51 +1,38 @@
-# Campaign decision agent architecture
+# Campaign decision architecture
 
-## Decision flow
+The CLI reads each request, builds a plan using only evidence available at its cutoff, and writes one trace per plan. The evaluator runs separately against the generated CSV, the trace, and the underlying archive.
 
 ```mermaid
 flowchart TD
-    R["Request CSV and campaign brief"] --> I["Structured LLM interpretation"]
-    R --> E["Read-only evidence tools"]
-    E --> M["Cutoff and metric engine"]
-    E --> V["Local creative inspection"]
-    I --> M
-    I --> V
-    M --> A["Constrained allocation"]
-    M --> C["Comparison reconstruction"]
-    A --> P["Evidence-grounded plan"]
+    R["Request and campaign brief"] --> I["Interpret request constraints"]
+    R --> S["Select cutoff-visible reports"]
+    S --> M["Compute primary and secondary metrics"]
+    I --> B["Apply booking terms"]
+    M --> B
+    B --> P["Assemble recommendation"]
+    S --> C["Reconstruct comparisons"]
+    S --> V["Inspect requested creative evidence"]
     C --> P
     V --> P
-    P --> G["Contract and evidence validation"]
-    G --> O["CSV and scored traces"]
-    O --> J["Independent evaluator"]
+    P --> O["Prediction CSV and traces"]
+    O --> E["Independent evidence and relevance audit"]
+    S --> E
 ```
 
 | Component | Responsibility |
 | --- | --- |
-| Request interpretation | Use an LLM to extract typed constraints from the request and brief. Capture the qualifying event, exclusions, signed terms, permitted booking options, test requirements, and ambiguous instructions with source excerpts. Validate structured output before the solver uses it. |
-| Evidence tools | Read CSV and SQLite locally. Join scopes, deliveries, variants, reports, caps, and comparison arms. Give each retrieved record a source ID. Expose pending metadata without exposing later realized counts. |
-| Metric engine | Select the applicable snapshot by cutoff and settlement. Compute rates from raw counts and cost from matched spend and outcomes. Preserve per-delivery provenance and full precision for threshold checks. |
-| Creative inspection | Read catalog copy and local media. Split carousel paths, inspect relevant images and timestamped video frames, and use a VLM where visual details affect the decision. Record the asset path, frame or segment, observation, and confidence. Segment engagement supports a test idea. Allocation depends on qualifying outcomes and applicable limits. |
-| Allocation | Enumerate feasible options for indivisible signed blocks. For divisible budgets, rank feasible placements by the requested objective and respect shared scope caps and placement caps. Apply request-specific economic terms and rounding. Account for every cent including the unallocated remainder. |
-| Comparisons and rationale | Reconstruct completed arms from recorded assignments. Pool only comparable deliveries with compatible definitions and windows. Explain observed differences and limit causal claims to isolated changes. Propose tests with controlled variables, a switch rule, and cost and timing checks when requested. Use the model to synthesize cited findings from validated facts. |
-| Validator and writer | Validate schema, source IDs, cutoff, status, allocations and budget. Retry malformed model output with validation feedback. Surface unresolved cases for review. Emit the submitted CSV directly from the runner. |
-| Independent evaluator | Recompute key checks from raw inputs and traces. Evaluate creative and comparison support with a separate rubric. Record each verdict and concrete findings, with model call, token, and cost totals from the scored run. |
+| [archive.py](archive.py) | Reads the supplied CSV and SQLite files. Selects delivery, report, placement, cap and test evidence using each case’s decision date. |
+| [intelligence.py](intelligence.py) and [case_spec.py](case_spec.py) | Send interpretation and creative inspection requests when a model is configured. Cache completed responses by model, endpoint, prompt and input. The optional structured-ask path checks quoted spans against the request. |
+| [decision.py](decision.py) | Computes qualifying metrics, handles unsettled reports, and applies eligibility, placement caps and the applicable guardrail. It evaluates indivisible booking combinations where signed terms require them. |
+| [agent.py](agent.py) | Assembles allocations, cites reports, reconstructs completed comparisons, and proposes tests where the request calls for them. The recorded arms support observed differences. Causal attribution requires an isolated change. |
+| [questions.py](questions.py) and [explain.py](explain.py) | Produce supported calculations, identify reasons to exclude placements, quantify distance from some client limits, and describe changes grounded in existing copy. |
+| [evaluation/main.py](evaluation/main.py) and [independent.py](evaluation/independent.py) | Match plans to traces, check eligibility and spending, and independently recompute supported metrics from read-only SQLite. The relevance check audits proposal alignment and creative source citations. |
 
-## Model and runtime decisions
+## Outputs and verification
 
-- Use language and vision models for decisions that depend on prose, images, or video. Keep report selection, arithmetic, constraint enforcement, and CSV validation in code.
-- Compare model configurations on worked examples with the same rubric, recording factual accuracy, coverage, latency and cost. Choose a provider after confirming access and running text and local-media smoke tests.
-- Cache by model, prompt version, and input content. Include the cutoff and relevant evidence in the cache key. Bound concurrency and retries. Route unresolved or conflicting evidence to review. Track fallback use in traces and report it in evaluation.
-- Keep scored cases free from case-ID answer maps, filename-derived recommendations, and copied sample outputs. Use worked examples to develop checks and reserve a subset for a final development comparison.
-- Trace retrieved source IDs, report decisions, tool results, constraint checks, model usage, and the resulting plan. Keep the scored traces separate from the coding-session export.
+- The agent writes the requested CSV plus JSONL traces and usage metadata. Run the evaluator using that same report directory.
+- Pending values stay unknown until the report settles. Confirmed zero is kept as a measured value.
+- Without Gemini configuration the runner uses its evidence-only path. For a reproducible model-backed replay, keep the model settings, prompt configuration, and response checkpoints from the selected run.
+- Match the final CSV, scored traces, evaluation report, and usage report before packaging. Worked answers test cited behavior on 37 examples. The full scored audit checks 500 generated plans against the archive.
 
-## Milestone gates
-
-| Gate | Evidence required before proceeding |
-| --- | --- |
-| Retrieval | Starbucks case reconstructs Boston and Seattle evidence from raw tables. No future counts enter decision features. Carousel paths resolve individually. |
-| Metrics and allocation | Reproduce the worked allocation and run targeted checks for pending versus zero, duplicate snapshots, missing denominators, boundary equality, shared caps, capacity, whole blocks, and rounding. |
-| Language and media | Check extracted terms against source text. Inspect representative stills, carousels, and video segments. Confirm that changing a relevant constraint or asset changes the corresponding decision or recommendation. |
-| Comparisons | Exercise incomplete arms, multi-delivery arms, incompatible windows, peer evidence, and proposed tests that miss budget or deadline. |
-| Full run | Parse exactly 500 unique rows with the required header and JSON fields. Run the evaluator over all traces and review remaining warnings by objective and evidence type. |
-| Packaging | Reproduce from an extracted code archive and verify the CSV, evaluation reports, both classes of traces, and transcript archive contents. |
+[Setup and reproduction](README.md)

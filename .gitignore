@@ -10,3 +10,13 @@
 /code/evaluation/scored_metadata.json
 /.run/
 /.venv/
+
+# Local development notes and review records
+/HANDOFF.md
+/HANDOFF_PILOT_REVIEW.md
+/MASTER_PROMPT_REVIEW.md
+/EXPLAIN_PATCH_REVIEW.md
+/PROJECT_MEMORY.md
+/SCORED_CANDIDATE_REVIEW.md
+/SUBMISSION_FALLBACK.md
+/code/EXPERIMENTS.md
