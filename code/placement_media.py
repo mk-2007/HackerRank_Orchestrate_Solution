@@ -2,6 +2,7 @@
 import re
 
 from creative_comparison import delivered_inputs
+from intelligence import jpeg
 
 CLEARANCE_PROMPT = (
     "Assess one delivered ad placement against the supplied signed note. The numbered images are the "
@@ -25,6 +26,33 @@ REVIEW_PROMPT = CLEARANCE_PROMPT + (
     "To clear a cut, cite only frames that positively show each required detail. If you describe motion, "
     "use multiple sequential frames rather than inferring it from clothing or posture."
 )
+
+
+STILL_TEXT_REVIEW = CLEARANCE_PROMPT + (
+    " The first input is the entire served still. The other inputs are overlapping crops "
+    "of that same still. Examine the original-size text in the crops. Distinguish the cover or "
+    "artwork itself from the surrounding ad copy. When the note forbids a label, inspect the "
+    "relevant artwork region before clearing it. Cite the numbered crops that support the finding."
+)
+TEXT_TERMS = re.compile(r"\b(?:cover|edition|label|wording|legible|readable|headline|text)\b", re.I)
+
+
+def still_text_crops(ad, view, inspector):
+    """Crop only the exact still obtained from the served catalog asset."""
+    from PIL import Image
+
+    asset = next((p for p in inspector.archive.media_paths(ad)
+                  if p.relative_to(inspector.archive.directory).as_posix() == view["asset"]), None)
+    if asset is None:
+        return []
+    with Image.open(asset) as image:
+        width, height = image.size
+        if min(width, height) < 4:
+            return []
+        regions = [(x, y, x + 3 * width // 5, y + 3 * height // 5)
+                   for y in (0, height - 3 * height // 5)
+                   for x in (0, width - 3 * width // 5)]
+        return [({**view, "crop_box_px": list(box)}, jpeg(image.crop(box))) for box in regions]
 
 
 def denser_samples(segments):
@@ -109,6 +137,17 @@ def verify_placement_media(options, inspector, model):
                         payload["frames"] = [{"frame": i, "second": v["second"]}
                                              for i, v in enumerate(extra_views, 1)]
                         proof = validate_clearance(model.ask(REVIEW_PROMPT, payload, extra_images), extra_views)
+                if (not proof and not video and len(inputs) == 1 and TEXT_TERMS.search(note)
+                        and answer.get("verdict") == "unverified"):
+                    crops = still_text_crops(row["ad"], views[0], inspector)
+                    if crops:
+                        print(f"  Reviewing legible text crops for {delivery}...", flush=True)
+                        crop_views, crop_images = zip(*(inputs + crops))
+                        payload["frames"] = [
+                            {"frame": i, "second": None, "crop_box_px": view.get("crop_box_px")}
+                            for i, view in enumerate(crop_views, 1)
+                        ]
+                        proof = validate_clearance(model.ask(STILL_TEXT_REVIEW, payload, crop_images), crop_views)
             checks.append({"scope_id": option["key"][0], "ad_id": option["key"][1],
                            "delivery_id": row["delivery"]["delivery_id"], "limit_id": limit["limit_id"],
                            "proof": proof})

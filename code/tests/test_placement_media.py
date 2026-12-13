@@ -3,11 +3,14 @@ import sys
 from copy import deepcopy
 from pathlib import Path
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from decision import placement_conflicts
 from evaluation.relevance import check_placement_media
-from placement_media import denser_samples, requires_served_video, verify_placement_media
+from placement_media import still_text_crops, denser_samples, requires_served_video, verify_placement_media
 
 
 class Inspector:
@@ -121,9 +124,26 @@ class StillClearance(unittest.TestCase):
                "limit": {"limit_id": "limit_1", "reason": "The visible cover must be the general edition."},
                "segments": []}
         option = {"key": ("scope_1", "ad_1"), "eligible": True, "records": [row], "conflicts": []}
-        verify_placement_media([option], Stills(), Refuses())
+        with patch("placement_media.still_text_crops", return_value=[]):
+            verify_placement_media([option], Stills(), Refuses())
         self.assertFalse(option["eligible"])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+class StillTextCrop(unittest.TestCase):
+    def test_crops_are_bound_to_the_same_original_still(self):
+        from PIL import Image
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            asset = root / "served.png"
+            Image.new("RGB", (600, 500), "white").save(asset)
+            archive = SimpleNamespace(directory=root, media_paths=lambda _: iter([asset]))
+            inspector = SimpleNamespace(archive=archive)
+            view = {"asset": "served.png", "ad_id": "ad_1", "second": None}
+            crops = still_text_crops({}, view, inspector)
+            self.assertEqual(len(crops), 4)
+            self.assertTrue(all(v["asset"] == view["asset"] and v["second"] is None for v, _ in crops))
+            self.assertEqual(crops[-1][0]["crop_box_px"], [240, 200, 600, 500])
+            self.assertEqual(still_text_crops({}, {**view, "asset": "preview.png"}, inspector), [])
