@@ -69,3 +69,7 @@ The evaluator checks the CSV contract, case coverage, cutoff evidence, budget re
 ## Submission files
 
 The submission consists of `code.zip`, the matching `output.csv`, and `chat_transcript.zip`. Package the scored traces and reports from the same run as the submitted predictions. Keep local working notes, model checkpoints, and generated artifacts outside version control. [Challenge contract](problem_statement.md) · [Packaging and submission](SUBMISSION.md) · [Coding-agent trace export](agent_trace_instructions.md)
+
+## Creative quality and next release
+
+The latest audit added independent checks for explicit two-arm prices and for tying a visual claim to the observed ad and exact frame time. The verified 500-case output passed both checks. The model comparison found identical bookings with and without Gemini, while visual evidence and creative recommendations changed. The next release gate is a focused comparison of what each path contributes to client-facing creative decisions. [Requirements, edge cases, and release gates](docs/creative-release-plan.md)
