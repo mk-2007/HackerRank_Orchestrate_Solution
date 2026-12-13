@@ -72,7 +72,7 @@ def http_retry(error, attempt):
 
 
 class Model:
-    def __init__(self, cache_dir=None):
+    def __init__(self, cache_dir=None, *, rate_limit_stop=None):
         self.name = os.getenv("ORCHESTRATE_MODEL", "")
         self.base_url = os.getenv("ORCHESTRATE_MODEL_URL", "https://api.openai.com/v1").rstrip("/")
         self.key = os.getenv("ORCHESTRATE_MODEL_KEY", "") or os.getenv("OPENAI_API_KEY", "")
@@ -80,6 +80,8 @@ class Model:
         rpm = int(os.getenv("ORCHESTRATE_REQUESTS_PER_MINUTE", "0"))
         if rpm < 0:
             raise ValueError("ORCHESTRATE_REQUESTS_PER_MINUTE must be nonnegative")
+        self.rate_limit_stop = rate_limit_stop
+        self.rate_limit_errors = 0
         self.request_interval = 60 / rpm if rpm else 0
         self.next_request = 0
         self.usage = {"calls": 0, "input_tokens": 0, "output_tokens": 0,
@@ -160,6 +162,10 @@ class Model:
             except HTTPError as error:
                 with error:
                     kind, retry, delay = http_retry(error, min(attempt, 3))
+                    if error.code == 429 and self.rate_limit_stop is not None:
+                        self.rate_limit_errors += 1
+                        if self.rate_limit_errors >= self.rate_limit_stop:
+                            retry = False
                     connection_failure = error.code in (500, 502, 503, 504)
             except (URLError, ConnectionError, TimeoutError, IncompleteRead) as error:
                 cause = getattr(error, "reason", error)
