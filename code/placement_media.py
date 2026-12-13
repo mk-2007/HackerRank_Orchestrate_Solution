@@ -53,6 +53,7 @@ def requires_served_video(note):
     if re.search(r"\b(?:caption[- ]only|no attached image or video)\b|availability is local", note, re.I):
         return False
     return any(re.search(DEMAND, sentence, re.I) and re.search(ARTIFACT, sentence, re.I)
+               and not re.search(r"\bremains approved for rollout\b", sentence, re.I)
                for sentence in re.split(r"(?<=[.!?])\s+", note))
 
 

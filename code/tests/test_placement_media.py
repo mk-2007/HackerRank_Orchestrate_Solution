@@ -46,6 +46,10 @@ class MediaClearance(unittest.TestCase):
         self.assertTrue(requires_served_video("The approved slot requires the presenter on screen."))
         self.assertTrue(requires_served_video("The slot is cleared only for a playback window showing the title."))
         self.assertFalse(requires_served_video("A preview video is attached for production reference."))
+        self.assertFalse(requires_served_video("The existing booth cut remains approved for rollout."))
+        self.assertTrue(requires_served_video(
+            "The existing cut remains approved for rollout. The served window must show the product."
+        ))
     def test_unverified_first_pass_can_clear_using_only_new_served_frames(self):
         class DenserInspector:
             def inspect(self, ad, segments, decode=False):
