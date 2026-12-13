@@ -90,3 +90,7 @@ Two live judge responses were cached. One gave null score and null reason for te
 Recovered the third live calibration review: numbered ask records in a JSON object now normalize to an array before full validation. Three cached reviews passed offline. Seven remain. A failed schema repair now leaves that case unresolved and allows the batch to finish other cases.
 
 Nine calibration reviews completed. The tenth response contains a rationale explanation but no numeric grade. Added a single-dimension recovery and validated acceptance/rejection offline. The judge also overlooked the explicit $10 headroom in the submitted rationale; flag this for human calibration before interpreting scores.
+
+## Calibration review and pilot preparation
+
+Read all ten live judge reviews. Confirmed errors: case 636 explicitly states $10 headroom despite a partial verdict, and its recovery grade rejects identifiers present in the worked plan. Three allocation-only plans received test-quality scores. Case 11 was marked missing for wording that defines the success event. Judge scores are diagnostic pending calibration. Re-audited saved 500-case baseline: 500 passed. Fixed random seed 20261213 selected 25 scored requests in .run/pilot-cached/cases.txt. Cache-only replay hit a batch cache miss. Evidence-only dry run: 25 passed. Structured live pilot remains pending.
