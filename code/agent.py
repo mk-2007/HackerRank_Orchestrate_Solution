@@ -8,6 +8,8 @@ from case_spec import SPEC_PROMPT, validated_asks
 import re
 
 from questions import requests_for, answer
+from creative_comparison import (delivered_observation_text, inspect_delivered_arms,
+                                 recorded_differences, requests_delivered_comparison)
 from explain import copy_edit, exclusions, flip_points, words
 from decision import (allocate, baseline_terms, candidates, cash, facts, limit_pass,
                       primary_result, projected_booking, quoted_rollout)
@@ -67,7 +69,13 @@ def comparisons(context, terms, cite):
                 winner = left if delta > 0 else right
                 findings.append(f"At equal spend, {winner} recorded {abs(delta)} more qualifying outcomes."
                                 if delta else "Both arms recorded the same number of qualifying outcomes at equal spend.")
-        findings.append("Credit an individual creative change only if assignment and held-fixed controls isolate it.")
+        differences = recorded_differences(arms)
+        if differences:
+            findings.append("The records differ in " + ", ".join(differences) + ".")
+        if len(differences) > 1:
+            findings.append("Compare the delivered arms as a whole. These results do not isolate the effect of any individual change.")
+        else:
+            findings.append("Credit an individual creative change only if assignment and held-fixed controls isolate it.")
         cite(comparison, f"Recorded arms and assignments: {', '.join(sorted(arms))}.")
         results.append({"status": "analyzed", "comparison_id": comparison, "arms": sorted(arms),
                         "varied": varied, "held_fixed": fixed, "finding": " ".join(findings)})
@@ -339,6 +347,26 @@ def plan_case(archive, inspector, model, request, interpretation=None):
             cite(row["limit_id"], f"Current ad cap={row['max_spend_usd']}; "
                  f"remaining capacity={row['remaining_capacity']}. {row['reason']}")
     results = comparisons(context, terms, cite)
+    delivered_creative = []
+    compare_delivered = requests_delivered_comparison(request["question"])
+    if compare_delivered:
+        comparison_ids = {item["comparison_id"] for item in results if item["status"] == "analyzed"}
+        delivered_creative = inspect_delivered_arms(
+            context["deliveries"], comparison_ids, inspector,
+            lambda views, images: creative_observation(model, views, images),
+        )
+        for result in results:
+            findings = [item for item in delivered_creative if item["comparison_id"] == result["comparison_id"]]
+            for item in findings:
+                delivery = item["delivery_id"]
+                location = delivered_observation_text(item)
+                windows = ", ".join(f"{a / 1000:g}-{b / 1000:g}s" for a, b in item["windows_ms"])
+                played = f" Reported clip windows: {windows}." if windows else ""
+                if location:
+                    evidence[delivery] += f" Delivered creative: {location}.{played}"
+                    result["finding"] += f" {item['arm_id']} ({delivery}) showed {location}.{played}"
+                else:
+                    result["finding"] += f" {item['arm_id']} ({delivery}) has no verified visual observation.{played}"
     ranked = sorted(options, key=lambda item: (item["key"] not in allocations,
                                               not item["eligible"], not item["client"]))
     question = request["question"].lower()
@@ -429,7 +457,7 @@ def plan_case(archive, inspector, model, request, interpretation=None):
             r"what (?:played|to keep visible)|actual .{0,30}still|creative handoff|"
             r"clip itself|image detail|creative edit|new creative|which still|framing)\b", question
         )
-        if visual_request:
+        if visual_request and not compare_delivered:
             vision = creative_observation(model, views[:6], frames[:6])
         if vision:
             source = vision["ad_id"]
@@ -455,6 +483,20 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                 change = "Test making the cited product detail more prominent while preserving the approved offer and CTA."
             recommendation.update(element=element, reference=detail, proposed_change=change, source_id=source)
             evidence[source] += f" Visible creative detail: {detail}."
+        if compare_delivered:
+            selected_delivery = next((item for item in delivered_creative if item["ad_id"] == ad["ad_id"]
+                                      and item["observation"]), None)
+            if selected_delivery:
+                point = selected_delivery["observation"]["second"]
+                recommendation.update(
+                    element="video opening" if point is not None else "image composition",
+                    reference=delivered_observation_text(selected_delivery),
+                    source_id=selected_delivery["delivery_id"],
+                    proposed_change=("Test moving the cited delivered product moment to the start while "
+                                     "holding the approved offer and CTA fixed." if point is not None else
+                                     "Test the prominence of the cited visual detail while holding the "
+                                     "approved offer and CTA fixed."),
+                )
         if peer_requested and peer:
             peer_record = next((item for item in context["deliveries"] if item["ad"]["ad_id"] == peer), None)
             differences = [axis for axis in ("region", "audience", "channel", "device") if peer_record
@@ -684,4 +726,6 @@ def plan_case(archive, inspector, model, request, interpretation=None):
              "evidence": context["deliveries"], "media": media, "plan": plan,
              "quoted_booking": quote["entries"] if quote is not None else None,
              "creative_observation": vision, "peer_creative": context["peer_ad"]}
+    if compare_delivered:
+        trace["delivered_creative"] = delivered_creative
     return plan, trace

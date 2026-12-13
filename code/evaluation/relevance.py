@@ -61,6 +61,50 @@ def check_visual_citation(plan, trace):
             return []
     return ["Visual claim must cite the observed ad or matching segment at the actual frame time"]
 
+
+def check_delivered_creative(plan, trace):
+    """Verify delivered-asset claims against the recorded arm and playback window."""
+    entries = trace.get("delivered_creative")
+    if entries is None:
+        return []  # Prior traces predate per-arm inspection.
+    comparisons = {c["comparison_id"]: c["finding"] for c in plan["comparisons_json"]
+                   if c["status"] == "analyzed"}
+    refs = {r["source_id"]: r["detail"] for r in plan["evidence_refs_json"]}
+    expected = {
+        (c["comparison_id"], c["arm_id"], row["delivery"]["delivery_id"]): row
+        for row in trace["evidence"] for c in row["comparisons"]
+        if c["comparison_id"] in comparisons
+    }
+    index = {(e["comparison_id"], e["arm_id"], e["delivery_id"]): e for e in entries}
+    if index.keys() != expected.keys() or len(index) != len(entries):
+        return ["Delivered creative evidence does not cover the recorded arm deliveries"]
+    issues = []
+    for key, row in expected.items():
+        comparison, arm, delivery = key
+        entry = index[key]
+        observation = entry["observation"]
+        if not observation:
+            if f"{arm} ({delivery}) has no verified visual observation" not in comparisons[comparison]:
+                issues.append(f"Missing visual limitation for {delivery}")
+            continue
+        catalog = row["ad"]
+        asset = observation["asset"]
+        paths = {path.strip().replace("\\", "/") for path in (catalog.get("media_path") or "").splitlines()}
+        point = observation["second"]
+        windows = [(r["segment_start_ms"], r["segment_end_ms"]) for r in row["segments"]]
+        in_window = (point is None and not asset.lower().endswith(".mp4")
+                     or point is not None and asset.lower().endswith(".mp4")
+                     and any(start <= point * 1000 < end for start, end in windows))
+        if observation["ad_id"] != catalog["ad_id"] or asset not in paths or not in_window:
+            issues.append(f"Visual observation is outside the delivered asset or window for {delivery}")
+            continue
+        location = asset if point is None else f"{asset} at {point:g}s"
+        quote = f"{location}: {observation['detail']}"
+        if quote not in refs.get(delivery, "") or f"{arm} ({delivery}) showed {quote}" not in comparisons[comparison]:
+            issues.append(f"Delivered creative claim lacks a matching citation for {delivery}")
+    return issues
+
+
 def check_relevance(question, plan, worked=None):
     issues = []
     creative = plan["creative_recommendations_json"]

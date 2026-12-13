@@ -55,3 +55,9 @@ The current verified submission is the reference point. Its agent and evidence-o
 - Use one commit for each independently verified change. Keep local development log entries and link relevant evaluation evidence from the code review.
 
 [Original challenge requirements](../problem_statement.md) · [Submission contract](../SUBMISSION.md)
+
+### Delivered-arm checkpoint
+
+An explicit request to compare delivered cuts now reviews each recorded arm through its delivery ID. Shared video files can have separate playback windows, so the observation uses frames inside the recorded window for that delivery. The evaluator checks the ad, asset path, timestamp, citation, and arm coverage. If an observation is unavailable, the comparison reports the gap.
+
+The regression fixture uses a single shared video with distinct playback windows. It rejects a valid frame transferred to the wrong arm and a missing arm. A two-case offline smoke test inspected media with synthetic response text to verify the wiring. Actual manually reviewed frames confirmed that the earlier AT&T window shows the same-phone message and the later window shows the four-line pricing. Gemini validation of the new per-arm prompts is the next gate.

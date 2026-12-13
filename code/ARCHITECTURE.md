@@ -36,3 +36,5 @@ flowchart TD
 - Match the final CSV, scored traces, evaluation report, and usage report before packaging. Worked answers test cited behavior on 37 examples. The full scored audit checks 500 generated plans against the archive.
 
 [Setup and reproduction](README.md)
+
+The delivered-cut path follows recorded comparison arm IDs to the corresponding deliveries and checks the playback window before requesting visual observations. The comparison cites what each arm showed and records missing observations. The evaluator checks each claim against the catalog and reported windows. Comparing a physical media file alone can miss differences between the portions that actually ran.
