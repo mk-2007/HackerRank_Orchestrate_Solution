@@ -12,7 +12,8 @@ flowchart TD
     A --> M["Confirmed outcome and guardrail metrics"]
     A --> T["Request interpretation and relevant creative observations"]
     M --> D["Constrained allocation"]
-    T --> D
+    T --> S1["Signed creative eligibility"]
+    S1 --> D
     D --> P["Plan, citations and explanation"]
     A --> P
     T --> P
@@ -30,6 +31,7 @@ Gemini helps interpret request wording and inspect relevant media. Python select
 | [code/main.py](code/main.py) | Runs the agent and writes predictions and traces. |
 | [code/archive.py](code/archive.py) | Retrieves campaign, placement and report evidence from the local archive. |
 | [code/intelligence.py](code/intelligence.py) | Handles model calls, response caching, and media inspection. |
+| [code/placement_media.py](code/placement_media.py), [creative_comparison.py](code/creative_comparison.py) | Verify signed creative requirements and bind observations to delivered assets and playback windows. |
 | [code/decision.py](code/decision.py) | Calculates metrics, checks constraints, and allocates budget. |
 | [code/agent.py](code/agent.py), [questions.py](code/questions.py), [explain.py](code/explain.py) | Assemble plans, answer requested calculations and explain evidence. |
 | [code/evaluation/](code/evaluation/) | Audits plans, compares worked answers, and tests corrupted outputs. |
@@ -55,25 +57,18 @@ New-Item -ItemType Directory -Force $run | Out-Null
 
 For the model-backed path, configure Gemini using the solution README, then add `--require-model --text-batch-size 8` to the agent command. To replay the selected run, use the same checkpoint directory and model settings. [Gemini setup and reproduction commands](code/README.md)
 
-## Verified results
+## Evaluation
 
 | Check | Result |
 | --- | --- |
-| Worked allocations and balances | 37/37 matched the worked answers |
-| Scored relevance evaluation | 500/500 passed |
-| Extracted submission archive | 500/500 passed against the matching CSV |
-| Selected scored replay | 236 cached model responses, zero new provider calls |
+| Worked allocations and balances | 37/37 matched |
+| Unit tests | 17 passed |
+| Initial strict-media live run | 500/500 evaluator passes |
+| Reviewed strict-media replay | 500/500 evaluator passes using 339 cached responses |
+| Selected fallback package | Extracted evaluator passed 500/500 against its exact CSV |
 
-The evaluator checks the CSV contract, case coverage, cutoff evidence, budget reconciliation, relevant metric arithmetic, and proposal consistency. Qualitative review is still needed to assess whether the prose addresses every client question.
+For the strict-media path, add `--verify-placement-media`. Gemini inspects the actual still or frames inside a delivery's recorded playback window. A bounded second pass can inspect smaller text with crops from the same image. Python checks the delivery, source, timing, and numeric constraints. The evaluator also checks signed message language, budget, ranking-related arithmetic, and proposed test pricing. Manual creative review found errors that automated checks missed, including the distinction between two visually similar guide covers.
 
-## Submission files
+## Submission
 
-The submission consists of `code.zip`, the matching `output.csv`, and `chat_transcript.zip`. Package the scored traces and reports from the same run as the submitted predictions. Keep local working notes, model checkpoints, and generated artifacts outside version control. [Challenge contract](problem_statement.md) · [Packaging and submission](SUBMISSION.md) · [Coding-agent trace export](agent_trace_instructions.md)
-
-## Creative quality and next release
-
-The latest audit added independent checks for explicit two-arm prices and for tying a visual claim to the observed ad and exact frame time. The verified 500-case output passed both checks. The model comparison found identical bookings with and without Gemini, while visual evidence and creative recommendations changed. The next release gate is a focused comparison of what each path contributes to client-facing creative decisions. [Requirements, edge cases, and release gates](docs/creative-release-plan.md)
-
-## Current creative candidate
-
-The final scored run corrected one booking by checking the cutoff-visible body-copy requirement. All balances and decision metrics matched the previous run. The selected model replay reused 236 cached responses and passed 500/500. [Development and release gates](docs/creative-release-plan.md)
+Keep the prediction CSV, scored traces, evaluation report, and usage report from one run together. The development log and exported coding sessions belong in the separate transcript archive. [Challenge contract](problem_statement.md) · [Submission formats](SUBMISSION.md) · [Session export guide](agent_trace_instructions.md)
