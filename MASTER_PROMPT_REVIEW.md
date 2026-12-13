@@ -1,57 +1,57 @@
-# Orchestrate master prompt progress review
+# Orchestrate completed work and submission status
 
-December 13, 2026, 8:54 AM PKT. Target finish is **2:00 PM PKT**, with a **1:00 PM PKT submission freeze**. The last verified implementation commit was **4e7f921** and was synced to the solution remote.
+December 13, 2026, 9:32 AM PKT. The target is to finish before **2:00 PM PKT**.
 
-## Current position
+**Selected submission:** root code.zip and output.csv from the improved offline run. The 500-case live writer was evaluated and retained for comparison. The remaining deliverable is chat_transcript.zip, followed by upload and acceptance verification.
 
-The 500-case baseline is the verified submission candidate. Its code archive reproduced the root CSV byte for byte in a clean extraction using saved Gemini responses. The improved agent has passed the 37 worked cases and a 25-case evidence-only pilot. The live structured pilot and transcript archive are the two open deliverables that determine the next steps.
+## 1. Independent evaluation
 
-| Master prompt phase | Status | Evidence required to close |
-| --- | --- | --- |
-| 1. Independent evaluation | Core checks complete. Semantic calibration reviewed, with documented judge errors. | Use manual review for ask coverage. Independently verify signed overrides and alternative net-value accounting before claiming that coverage. |
-| 2. Improve the agent | Budget, rationale and recommendation repairs implemented. Structured interpretation is opt-in. | Review the live interpreter on scored requests, including whether it preserves the client’s asks and avoids irrelevant proposals. The planned general-purpose grounded writer and verifier have not been demonstrated. |
-| 3. Choose a scored run | Baseline validated on all 500 requests. Improved evidence-only pilot passed 25/25. | Run the live structured pilot if quota allows. Review all 25 plans. Promote an improved run only once all 500 plans, traces and reports are generated and verified before freeze. |
-| 4. Package and submit | Baseline code and CSV verified together. Development log exists. | Export genuine coding sessions, verify the transcript archive, select the final matched files and get upload approval. |
+| Completed check | Verified result |
+| --- | --- |
+| Raw-data audit | Checks budgets, source and cutoff validity, confirmed outcome and rate arithmetic, and standard historical net value. The original scored baseline passed 500/500 when re-audited. |
+| Worked allocation and balance | 37/37 exact matches. |
+| Worked decision metrics | 270/270 primary and 270/270 secondary metric entries match. |
+| Worked creative and comparisons | 37/37 agreement on edit presence and comparison status sets. The relevance evaluator improved from 34/37 to 37/37 after repairs. |
+| Worked priced experiments | 2/2 estimates, balances and affordability decisions match. |
+| Deliberate faults | Detected all four budget, date, citation and arithmetic faults and all three recommendation relevance faults. |
+| Independent judge | Collected and reviewed ten live judgments. The judge missed explicit budget headroom and graded test quality on allocation-only cases. Manual review informed the final selection. |
 
-## What was evaluated
+The worked cases informed development. The hard checks cover specific failures, while semantic completeness and contract-specific accounting have narrower verification.
 
-| Evaluation | Result | What it establishes |
-| --- | --- | --- |
-| Baseline re-audit | **500/500 passed** in .run/baseline-reaudit | The preserved output passes the updated structural, evidence, budget and applicable arithmetic checks. |
-| Worked allocations and balance | **37/37 exact matches** | The improved agent preserves the reference spending decisions in the worked sample. |
-| Worked decision metrics | **270/270 primary and 270/270 secondary** | Rounding and missing numerator or denominator differences were corrected. |
-| Priced tests | **2/2 reference matches**, up from 0/2 | Both test costs, available balances and affordability decisions match the worked answers. |
-| Creative and comparison routing | **37/37** agreement on edit presence and comparison status sets | Previously 25/37 and 27/37. Measures routing on examples used during development. |
-| Recommendation relevance | **37/37 passed**, up from 34/37 | The check caught missing sources and a video-opening proposal for a requested sentence. It verifies cited edits, the requested copy format in supported cases, isolation of a single test variable and presence against worked references. |
-| Evidence mutations | **4/4 detected** | The evaluator rejected a budget imbalance, a future citation, an unrelated citation and an invented secondary rate. |
-| Relevance mutations | **3/3 detected** | The evaluator rejected an unsolicited recommendation against a reference, an unsupported source and a multi-variable experiment. |
-| Live judge calibration | **10/10 judgments collected and reviewed** | The judge missed explicit $10 headroom and scored test quality on three allocation-only plans. Use its findings as review prompts. |
-| Improved scored pilot dry run | **25/25 passed**, zero model calls | Checks the sampled plans from the evidence-only path, including recommendation relevance. |
-| Package reproduction | **500 rows reproduced byte for byte**, zero new model calls | The extracted baseline archive and root output correspond to the same run given the original dataset and saved checkpoints. |
+## 2. Agent improvements
 
-## Agent behavior verified on worked cases
+- The agent retrieves briefs, cutoff reports, creative assets, and signed placement limits. It reconciles the budget and records why spend remains unallocated.
+- It compares completed test arms using confirmed outcomes and separates observed differences from causal claims.
+- It calculates requested cohort sensitivities, threshold margins, net contribution, pooled outcomes and rates, conditional cost, and remaining capacity.
+- It includes one-time experiment fees and distinguishes affordability, enrollment and readout timing. Across the 14 scored media-per-arm requests, the improved run includes all 14 costs and affordability decisions.
+- It grounds recommendations in creative evidence and avoids unrelated tests. The improved run removed 21 occurrences of “None CTA.”
+- Case 275 uses a general rule based on a new still-image request, a named peer, and matching catalog language. It supplies a proposed scene, headline and CTA, and explains the borrowed test-drive invitation. No case, brand, or vehicle identifier is built into that rule.
+- Structured interpretation is available as an opt-in path. The live writer pilot and full run used verified fallback sentences, so they tested presentation rather than fresh structured request interpretation.
 
-- Retrieved the campaign brief, eligible placements, cutoff reports, caps and creative evidence. Kept pending or ineligible results from authorizing unsupported spend.
-- Compared completed arms using historical spend, qualifying outcomes and secondary results. Distinguished observed lift from what the experiment could isolate.
-- Checked priced test feasibility and reported $10 headroom or a $20 shortfall with $15 available per arm where applicable.
-- Recomputed fixed-cohort scenarios and reported percentage-point distance from client thresholds.
-- Answered previously omitted questions about pooled cohorts, attendance, order-start conversion, a conditional cost comparison and remaining capacity.
-- Computed standard historical net contribution per dollar and the impact of reversing one credited order. Contract-specific accounting still needs independent coverage.
-- Quoted selected copy when requested and attached sources to recommendations. The live test of unfamiliar wording and a full semantic coverage score remain pending.
+## 3. Scored runs and selection
 
-The worked sample informed development. The results above describe observed behavior on that sample. Citation overlap with the reference includes 749 of 752 reference IDs. Other cited IDs can still be valid and are checked against cutoff evidence separately.
+| Run | Verified outcome |
+| --- | --- |
+| Original scored baseline | 500 cases preserved under .run/phase3. |
+| Improved offline run | 500/500 passed with 235 cached Gemini responses and zero new requests. All allocations and unallocated balances match the original scored run. Compared case 275, all 14 priced tests, missing CTA wording, and 20 sampled rows. |
+| 25-case live writer pilot | 25/25 passed. Five Gemini requests and no failures. Four cases reordered text. One malformed rationale edit was rejected. |
+| 500-case live writer | 500/500 passed. Exact verification confirmed that all source sentences, numbers, IDs, calculations and structured fields were preserved. Sixty cases reordered prose and 133 field proposals were rejected. The run resumed from 56 saved batches and finished with 45 calls in the final invocation, including one recovered HTTP 503. |
 
-## Finish sequence
+**Selection decision:** retain the improved offline run. The live writer made some plans easier to scan, but in case 275 it moved a reference to “that invitation” ahead of the sentence identifying the invitation. The offline version reads more clearly there. No live writer result was copied into the root submission files.
 
-1. **Transcript in parallel with evaluation.** Follow the trace guide to export each relevant finished session. Include available hosted conversation exports where applicable and record gaps in log.txt. Stage only task-relevant session files. Place log.txt and agent-trace.zip at the root of chat_transcript.zip and verify both archive levels. No genuine rollout files were found in the workspace locations checked.
-2. **Live pilot if quota allows.** Reuse the fixed seed case list in .run/pilot-cached/cases.txt. Use a separate output directory with structured asks enabled. Inspect all 25 plans for client ask coverage, eligibility, guardrails, correct source dates, experiment relevance and unresolved results. Preserve the baseline files while comparing.
-3. **Freeze by 1:00 PM PKT.** Use the improved submission only if a live pilot supports promotion and the full 500-row run, evaluator reports and clean-package verification have finished. Otherwise select the verified baseline. A quota reset near 1:00 PM leaves the final hour for packaging and upload.
-4. **Finish before 2:00 PM PKT.** Verify archive contents, all 500 parsed CSV case IDs, the scored run reports and usage, and the transcript. Obtain upload approval, upload the three selected files and confirm all were accepted.
+## 4. Submission readiness
 
-## Review references
+| Required file | Status |
+| --- | --- |
+| code.zip | Ready at repository root. A clean extraction reproduced the selected 500-row CSV byte for byte using saved responses. The archive passed integrity, unique-path and report-content checks. |
+| output.csv | Ready at repository root. Verified 500 plans and checked the recorded SHA-256 after the live run. |
+| chat_transcript.zip | Pending. Development log exists. Export the genuine sessions, create agent-trace.zip, then package it with log.txt and verify both archive levels. |
+| HackerRank upload | Pending. Upload the three verified files and confirm acceptance before 2:00 PM PKT. |
 
-- [Experiment history and case-level review](code/EXPERIMENTS.md)
-- [Reproduction and evaluator commands](code/README.md)
-- [Project decisions and checkpoints](PROJECT_MEMORY.md)
-- [Submission formats](SUBMISSION.md)
+## Evidence and reproduction
+
+- [Detailed experiment history](code/EXPERIMENTS.md)
+- [Original versus improved scored comparison](SCORED_CANDIDATE_REVIEW.md)
+- [Selected archive and CSV hashes](SUBMISSION_FALLBACK.md)
+- [Submission guide](SUBMISSION.md)
 - [Coding-agent trace guide](agent_trace_instructions.md)
