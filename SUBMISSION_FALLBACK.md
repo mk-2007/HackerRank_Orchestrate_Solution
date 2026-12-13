@@ -1,8 +1,8 @@
-# Selected submission fallback
+# Selected submission package
 
-December 13, 2026. Source: .run/improved500-final. Verified 500 plans, 235 cached responses, zero new provider calls.
+Source: .run/explain-candidate. Cached scored replay passed 500/500. The previous submission pair is backed up in .run/explain-candidate/previous-submission.
 
-- `code.zip` SHA-256 `aedaf1a51f533671145015f14d2b9831235c2ca4abb4ed13f178a39dabd5e3c6`
-- `output.csv` SHA-256 `48853c7a5de045313e7b05e287fc11989aff1d3bc477142ba85b5cdb4d25b321`
+- `code.zip` SHA-256 `2e8a236a7cb96431296f39b7189bd128228b555a1fb59336f37c494053d15271`
+- `output.csv` SHA-256 `1d11b9da570d9fe73a81ab19a73f859740fadde2017a46f6873c9169deeb38d2`
 
-The original baseline remains in .run/phase3. See [scored comparison](SCORED_CANDIDATE_REVIEW.md).
+See [ten explanation examples](EXPLAIN_PATCH_REVIEW.md).

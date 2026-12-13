@@ -49,10 +49,3 @@ flowchart TD
 | Comparisons | Exercise incomplete arms, multi-delivery arms, incompatible windows, peer evidence, and proposed tests that miss budget or deadline. |
 | Full run | Parse exactly 500 unique rows with the required header and JSON fields. Run the evaluator over all traces and review remaining warnings by objective and evidence type. |
 | Packaging | Reproduce from an extracted code archive and verify the CSV, evaluation reports, both classes of traces, and transcript archive contents. |
-
-## Model layer (`enhance.py`)
-
-verified plan and trace -> tool investigation (hard cases) -> batched writer -> fact checks -> one repair ->
-coverage review -> CSV and traces. A provider quota or transport failure stops before anything is published.
-Each trace records the investigation steps, writer status, rejected-text reasons and original rationale.
-

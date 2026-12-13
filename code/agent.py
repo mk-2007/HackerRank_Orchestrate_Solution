@@ -8,6 +8,7 @@ from case_spec import SPEC_PROMPT, validated_asks
 import re
 
 from questions import requests_for, answer
+from explain import copy_edit, exclusions, flip_points, words
 from decision import (allocate, baseline_terms, candidates, cash, facts, limit_pass,
                       primary_result, projected_booking, quoted_rollout)
 
@@ -412,8 +413,9 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         elif ad["ad_copy"] or ad["cta"]:
             recommendation = {
                 "ad_variant_id": ad["ad_id"], "element": "copy", "reference": ad["ad_copy"] or ad["cta"],
-                "proposed_change": "Keep the current offer and existing call to action. Test putting the "
-                                   "qualifying action in the first line.",
+                "proposed_change": copy_edit(records, ad) or (
+                    "Keep the current offer and existing call to action. Test putting the "
+                    "qualifying action in the first line."),
             }
         else:
             asset = next((item["asset"] for item in media
@@ -588,6 +590,7 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                 "combined_secondary_pct": round(quote["rate"], 2),
             }
     efficiencies = []
+    booking_lines = []
     for (scope, ad), amount in allocations.items():
         selected = next(item for item in options if item["key"] == (scope, ad))
         primary = selected["metric"]["primary"]
@@ -614,12 +617,13 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                 cite(ad, f"Catalog copy: {catalog['ad_copy']}")
                 rationale_parts.append(f'The selected {ad} in {scope} reads "{catalog["ad_copy"]}".')
         if quote is not None:
-            rationale_parts.append(f"Book {ad} in {scope} at the signed ${amount:.2f} price.")
+            booking_lines.append(f"Book {ad} in {scope} at the signed ${amount:.2f} price.")
         else:
-            rationale_parts.append(
-                f"Fund {ad} in {scope} at ${amount:.2f}. "
-                f"{primary['name']} is {display(primary['value'])} {primary['unit']} and "
-                f"{secondary['name']} is {display(secondary['value'])}% under the applicable "
+            unit = "" if primary["unit"] == "count" else f" {primary['unit']}"
+            booking_lines.append(
+                f"Fund {ad} in {scope} at ${amount:.2f}: "
+                f"{words(primary['name'])} is {display(primary['value'])}{unit} and "
+                f"{words(secondary['name'])} is {display(secondary['value'])}%, within the "
                 f"{secondary['operator']} {secondary['limit']:g}% rule."
             )
             if terms.get("fixed_booking"):
@@ -638,10 +642,14 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         rationale_parts.append("Reserve in descending observed net contribution per dollar: "
                                + ", then ".join(f"{ad} in {scope}" for _, scope, ad in ordered) + ".")
     if unallocated:
-        rationale_parts.append(f"Leave ${unallocated:.2f} unallocated where no further "
+        booking_lines.append(f"Leave ${unallocated:.2f} unallocated where no further "
                                "eligible, capped spend is supported by the confirmed metrics and booking terms.")
     elif not allocations:
-        rationale_parts.append("The request supplies no additional rollout budget.")
+        booking_lines.append("The request supplies no additional rollout budget.")
+    rationale_parts[:0] = booking_lines
+    rationale_parts.extend(exclusions(request, options, allocations))
+    if quote is None:
+        rationale_parts.extend(flip_points(request, options, allocations))
     pending = [ad for item in options for _, ad in (item["key"],)
                if item["client"] and item["metric"]["secondary"]["status"] == "pending"]
     if pending:

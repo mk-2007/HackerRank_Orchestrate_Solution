@@ -102,20 +102,16 @@ For a sample trial of expanded request interpretation set ORCHESTRATE_STRUCTURED
 
 Add --relevance to the evaluator to check that a creative recommendation cites its source, a proposed test varies one recommended element at a time, and an explicit request for a sentence produces a copy recommendation. With --expected-output, the evaluator also detects unsolicited and missing creative edits and experiments using the worked references. The checks cover identifiable failures in the output. Assess copy quality and whether the complete plan answers the brief during pilot review.
 
-## Model investigation, writing and coverage review (`--enhance`)
 
-Code decides every allocation and metric. With `--enhance`, the model then (1) investigates the 20 most
-complex cases through tools (list options, read a placement or ad, read comparisons, calculate), (2) writes
-the rationale, creative change and test arms five cases at a time, and (3) reviews each answer against its
-question for missed requests. Text with an unknown ID or number, a missing booking amount, funding language
-for an unfunded ad or a guaranteed-effect claim is rejected; after one repair the deterministic text is kept.
-These checks do not prove that every sentence is true, so sampled outputs still need manual review.
+## Selected explanation run
 
-```powershell
-py code/main.py --require-model --text-batch-size 8 --enhance
-py code/evaluation/main.py --relevance
-py -m unittest discover -s code/tests
+The submitted run uses the fallback planner plus evidence-based booking explanations, grounded exclusions, cohort threshold distances, and a copy test anchored to the current opening and confirmed outcome. It uses the existing cached Gemini interpretation and visual observations. The model enhancement writer is outside this submission path.
+
+The unit test passed, all 37 worked allocations matched, and 500 scored plans passed the relevance evaluator. The scored run reused 235 provider responses with zero new requests. Allocations, unused balances, decision metrics and evidence references match the previous submission exactly. The run's evaluation report, usage report, traces and metadata are included in evaluation/.
+
+To reproduce with the supplied dataset and existing checkpoints, run from the extracted solution directory with the same Gemini settings and structured asks unset:
+
+```text
+python main.py --dataset <dataset-directory> --require-model --text-batch-size 8 --model-cache <checkpoint-directory> --output output.csv --report-dir reproduced
+python evaluation/main.py --dataset <dataset-directory> --relevance --output output.csv --report-dir reproduced
 ```
-
-Model wording can vary between runs; cached responses reproduce a completed run.
-
