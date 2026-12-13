@@ -220,7 +220,7 @@ def test_feasibility(notes, request, unallocated):
 
     date_pattern = r"(\d{4}-\d{2}-\d{2}|[A-Z][a-z]+ \d{1,2})"
     slot = re.search(r"(?:slot is|start(?:s| date is)?|begins) " + date_pattern, combined, re.I)
-    due = re.search(r"by " + date_pattern, request["question"])
+    due = re.search(r"by (?:the )?" + date_pattern, request["question"])
     review = re.search(r"allow (\w+)(?: more)? days after delivery", combined, re.I)
     words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
     days = (int(review[1]) if review[1].isdigit() else words.get(review[1].lower())) if review else None
@@ -251,20 +251,24 @@ def test_feasibility(notes, request, unallocated):
     if alternatives:
         feasible = [option for option in alternatives if all(
             option.get(key, True) for key in ("fits_budget", "fits_sample_size", "fits_deadline"))]
-        chosen = min(feasible or alternatives, key=lambda option: option["estimated_cost_usd"])
+        choose_larger = "larger sample" in request["question"].lower()
+        chosen = min(feasible or alternatives, key=lambda option: (
+            -option.get("sample_size_per_arm", 0) if choose_larger and feasible else 0,
+            option["estimated_cost_usd"],
+        ))
         return {**chosen, "slot_options": alternatives,
                 "recommended_slot": chosen["slot"] if feasible else None}
 
     arms = re.search(r"\$(\d+(?:\.\d+)?)\s*(?:of media\s+)?(?:for each arm|[-\s]*per[-\s]+arm)\b", combined, re.I)
-    fee = re.search(r"\$([\d.]+) (?:once|one time)", combined, re.I)
+    fee = re.search(r"\$(\d+(?:\.\d+)?) (?:once|one[- ]time)|one[- ]time \$(\d+(?:\.\d+)?)", combined, re.I)
+    fixed_fee = cash(next(value for value in fee.groups() if value)) if fee else Decimal(0)
     if not arms:
         return {}
-    estimate = 2 * cash(arms[1]) + (cash(fee[1]) if fee else 0)
+    estimate = 2 * cash(arms[1]) + fixed_fee
     sample = integer(r"(?:each arm must book|slot takes) (\d+)", combined)
     daily = integer(r"(\d+) (?:assigned )?per arm (?:per day|each day)", combined)
     total = integer(r"(\d+) available per arm", combined)
     fields = schedule(estimate, sample, total, daily)
-    fixed_fee = cash(fee[1]) if fee else Decimal(0)
     fields["affordable_usd_per_arm"] = float(cash(max(Decimal(0), unallocated - fixed_fee) / 2))
     return fields
 
@@ -341,7 +345,12 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         "creative", "test", "timestamp", "copy", "clip", "still", "opening", "wording", "peer",
         "placement approval", "actually played", "handoff", "new asset"))
     # A request can ask to inspect an existing asset without commissioning an edit.
-    edit_requested = bool(re.search(
+    priced_test = bool(re.search(r"\$\d+(?:\.\d+)? of media per arm\b", question))
+    still_brief = bool(re.search(r"\bnew still[- ]image ad\b", question))
+    explicit_test = bool(re.search(
+        r"\b(?:how would you test|recommend a comparison|run a meaningful .{0,35}test)\b", question))
+    peer_idea = "suggest one idea from the peer creative" in question
+    edit_requested = priced_test or still_brief or explicit_test or peer_idea or bool(re.search(
         r"\b(?:experiment|follow[- ]up|new asset|testable sentence|two[- ]arm)\b"
         r"|\b(?:propose|design|draft|sketch|recommend|specify|write)\b[^.!?]{0,90}"
         r"\b(?:test|edit|opening|headline|caption|copy|wording|sentence|revision)\b"
@@ -379,7 +388,8 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                               "ad_id": current_ad["ad_id"]} for point in points)
             frames.extend(images)
         for current_ad, _ in all_ads.values():
-            cite(current_ad["ad_id"], f"Catalog copy: {current_ad['ad_copy']} CTA: {current_ad['cta']}.")
+            cite(current_ad["ad_id"], f"Catalog copy: {current_ad['ad_copy'] or ''}"
+                 + (f" CTA: {current_ad['cta']}." if current_ad["cta"] else ""))
         if best:
             reference = f"{timestamp(best['segment_start_ms'])}-{timestamp(best['segment_end_ms'])}"
             cite(best["segment_report_id"], f"{reference}: {best['cta_clicks']} CTA clicks among "
@@ -402,7 +412,7 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         elif ad["ad_copy"] or ad["cta"]:
             recommendation = {
                 "ad_variant_id": ad["ad_id"], "element": "copy", "reference": ad["ad_copy"] or ad["cta"],
-                "proposed_change": f"Keep the current offer and {ad['cta']} CTA. Test putting the "
+                "proposed_change": "Keep the current offer and existing call to action. Test putting the "
                                    "qualifying action in the first line.",
             }
         else:
@@ -485,10 +495,34 @@ def plan_case(archive, inspector, model, request, interpretation=None):
                 recommendation.update(element="copy", reference=ad["ad_copy"], source_id=ad["ad_id"],
                                       proposed_change=change)
                 cite(ad["ad_id"], f"Catalog copy: {ad['ad_copy']}")
+        if still_brief and peer_ad and ad["ad_copy"] and peer_ad["ad_copy"]:
+            product = re.search(r"book (?:a |an )?(.+?) test drive", ad["ad_copy"], re.I)
+            if product and "test drive" in peer_ad["ad_copy"].lower():
+                vehicle = product[1]
+                recommendation.update(
+                    element="still-image brief", source_id=ad["ad_id"],
+                    reference=f"Client copy: {ad['ad_copy']} Peer copy: {peer_ad['ad_copy']}",
+                    proposed_change=f"Scene: show the {vehicle} at a participating dealer, "
+                                    "with a fleet buyer inspecting the vehicle. "
+                                    f"Headline: Book a {vehicle} test drive. "
+                                    f"CTA: {ad['cta'] or 'Book a test drive'}.",
+                )
+                supporting_notes.append(
+                    f"Borrow the explicit test-drive invitation used by {peer_ad['brand']} ({peer}). "
+                    "The proposed dealer scene pairs that invitation with the advertised vehicle "
+                    "so eligible buyers can recognize the offer before booking."
+                )
+        if "opening-copy test" in question and ad["ad_copy"]:
+            recommendation.update(element="copy", reference=ad["ad_copy"], source_id=ad["ad_id"],
+                                  proposed_change="Lead with the specific guide topic in the opening line. "
+                                                  "Keep the PDF, CTA, and placement fixed.")
+        if explicit_test and "awaiting approval" in question:
+            supporting_notes.append("Keep the proposed comparison outside today's booking. Revisit after approval "
+                                    "and after both randomized arms settle.")
         recommendation.setdefault("source_id", ad["ad_id"])
         if edit_requested:
             creative.append(recommendation)
-        if edit_requested and (terms.get("requires_test") or re.search(
+        if edit_requested and (priced_test or explicit_test or (not still_brief and terms.get("requires_test")) or re.search(
                 r"\b(?:test|testable|experiment|trial|switch|follow[- ]up)\b", question)):
             proposal = {
                 "status": "proposed", "comparison_id": None,

@@ -98,3 +98,5 @@ Read all ten live judge reviews. Confirmed errors: case 636 explicitly states $1
 ## Recommendation relevance and 14:00 PKT submission cutoff
 
 The separate relevance check found three failures in the last worked run (34/37). The planner now cites the source of suggested edits and provides explicit copy for supported process-instruction requests. After repair, 37/37 passed with 540 matching metrics and both priced tests. Detected injected unsolicited edit, unsupported source and multi-variable experiment. Twenty-five scored pilot cases passed evidence-only with relevance enabled. Live structured pilot and genuine session export remain pending. The root baseline ZIP and CSV are the fallback for the 14:00 PKT cutoff.
+
+Improved scored replay finished 500/500 with 235 cached responses and zero new calls. No allocations or balances changed. All 14 test prices now include applicable setup fees. Fixed case 275 brief and removed 21 None CTA occurrences. Verified staged package and reviewed 20 sampled rows. Root baseline preserved. See SCORED_CANDIDATE_REVIEW.md.

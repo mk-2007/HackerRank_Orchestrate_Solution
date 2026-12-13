@@ -109,10 +109,10 @@ class Archive:
                 })
         peer_ad = None
         question = request["question"].lower()
-        if re.search(r"\bpeer\b", question):
-            peers = [row for rows in self.tables["ads"].values() for row in rows
-                     if row["ad_source"] == "peer" and row["campaign_id"] == request["campaign_id"]]
-            named = [ad for ad in peers if ad["brand"] and ad["brand"].lower() in question]
+        peers = [row for rows in self.tables["ads"].values() for row in rows
+                 if row["ad_source"] == "peer" and row["campaign_id"] == request["campaign_id"]]
+        named = [ad for ad in peers if ad["brand"] and ad["brand"].lower() in question]
+        if named or re.search(r"\bpeer\b", question):
             related = {item["ad"]["ad_id"] for item in deliveries
                        if item["delivery"]["delivery_id"] in question}
             terms = set(re.findall(r"[a-z]{4,}", question))

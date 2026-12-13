@@ -52,8 +52,10 @@ def audit(request, plan, db):
     visible.update(r[0] for r in db.execute("SELECT limit_id FROM ad_limits WHERE reported_on<=? "
                    "AND (effective_on IS NULL OR effective_on<=?) AND (scope_id,ad_id) IN "
                    "(SELECT d.scope_id,d.ad_id" + basis + ")", (cutoff, cutoff, key, cutoff)))
-    if "peer" in request["question"].lower():
-        visible.update(r[0] for r in db.execute("SELECT ad_id FROM ads WHERE ad_source='peer'"))
+    question = request["question"].lower()
+    visible.update(row["ad_id"] for row in db.execute(
+        "SELECT ad_id, brand FROM ads WHERE ad_source='peer' AND campaign_id=?", (request["campaign_id"],))
+                   if "peer" in question or row["brand"] and row["brand"].lower() in question)
     if any(ref["source_id"] not in visible for ref in plan["evidence_refs_json"]):
         errors.append("Independent citation scope or cutoff failed")
     for metric in plan["decision_metrics_json"]:
