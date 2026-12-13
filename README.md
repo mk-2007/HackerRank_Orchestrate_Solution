@@ -62,7 +62,7 @@ For the model-backed path, configure Gemini using the solution README, then add 
 | Worked allocations and balances | 37/37 matched the worked answers |
 | Scored relevance evaluation | 500/500 passed |
 | Extracted submission archive | 500/500 passed against the matching CSV |
-| Selected scored replay | 235 cached model responses, zero new provider calls |
+| Selected scored replay | 236 cached model responses, zero new provider calls |
 
 The evaluator checks the CSV contract, case coverage, cutoff evidence, budget reconciliation, relevant metric arithmetic, and proposal consistency. Qualitative review is still needed to assess whether the prose addresses every client question.
 
@@ -76,4 +76,4 @@ The latest audit added independent checks for explicit two-arm prices and for ty
 
 ## Current creative candidate
 
-The signed-language regression corrected one booking on the 500 scored requests. The previous predictions fail the new independent audit on that placement. A separate offline candidate passes all 500 checks and has a verified ZIP. Four uncached visual observations remain unverified. The opt-in signed-video eligibility gate is pending live visual validation. [Development and release gates](docs/creative-release-plan.md)
+The final scored run corrected one booking by checking the cutoff-visible body-copy requirement. All balances and decision metrics matched the previous run. The selected model replay reused 236 cached responses and passed 500/500. [Development and release gates](docs/creative-release-plan.md)

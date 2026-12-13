@@ -107,7 +107,7 @@ Add --relevance to the evaluator to check that a creative recommendation cites i
 
 The submitted run uses the fallback planner plus evidence-based booking explanations, grounded exclusions, cohort threshold distances, and a copy test anchored to the current opening and confirmed outcome. It uses the existing cached Gemini interpretation and visual observations. The model enhancement writer is outside this submission path.
 
-The unit test passed, all 37 worked allocations matched, and 500 scored plans passed the relevance evaluator. The scored run reused 235 provider responses with zero new requests. Allocations, unused balances, decision metrics and evidence references match the previous submission exactly. The run's evaluation report, usage report, traces and metadata are included in evaluation/.
+The unit test passed, all 37 worked allocations matched, and 500 scored plans passed the relevance evaluator. The scored run reused 236 provider responses with zero new requests. Allocations, unused balances, decision metrics and evidence references match the previous submission exactly. The run's evaluation report, usage report, traces and metadata are included in evaluation/.
 
 To reproduce with the supplied dataset and existing checkpoints, run from the extracted solution directory with the same Gemini settings and structured asks unset:
 
@@ -122,6 +122,5 @@ The selected replay formats source openings on one line and places only the prop
 
 Body-copy language requirements use the actual delivered copy and the latest signed note visible at cutoff. Supported script checks detect an incompatible body, independently of the image, CTA and audience locale.
 
-Add `--verify-placement-media` to require positive evidence from the served window for explicit signed video conditions. Use an isolated report directory during validation. The evaluator with `--relevance` checks funded video against the signed note and recorded delivery frames. Review the visual judgment before selecting that run.
 
-Add `--offline` to replay prior model checkpoints without networking. Text checkpoints must match; uncached visual calls remain unverified and are counted in the usage report. The free-tier rate inputs used for the cached candidate were set to zero per million tokens.
+Add `--offline` to replay prior model checkpoints without networking. Text checkpoints must match; uncached visual calls remain unverified and are counted in the usage report. The usage report lists a paid-price equivalent alongside the actual free-tier charge.
