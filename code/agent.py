@@ -282,16 +282,30 @@ def test_feasibility(notes, request, unallocated):
     return fields
 
 
-def creative_observation(model, views, frames):
+def creative_observation(model, views, frames, *, delivered=False):
     if not frames:
         return None
-    result = model.ask(
+    instruction = (
         "Inspect the numbered images. Return one JSON object with frame as a one-based integer and "
         "detail as a brief literal description of a visible product, action, or legible on-screen text. "
         "Prefer a concrete product interaction and transcribe visible text only when legible. "
         "For video, prefer a later image when it contains a clearer product action. "
         "Do not recommend a budget, infer performance, or explain the campaign. "
-        "Return {} if there is no clear detail.",
+        "Return {} if there is no clear detail."
+    )
+    if delivered:
+        instruction = (
+            "These numbered frames are from one delivered ad cut. Choose the one frame that best "
+            "shows what the audience was told. Prefer a legible headline, offer, CTA, or qualifying "
+            "condition over a generic product description. When several frames show the same offer, "
+            "prefer the frame that includes its legible qualifiers and units. Return a JSON object "
+            "with frame (one-based integer) and detail (brief literal description including the "
+            "exact legible message and relevant qualifying words or numbers, plus visual context if useful). "
+            "Describe only that frame. Do not infer illegible words, missing conditions, or performance. "
+            "If no text is readable, describe the clearest visible action. Return {} for unclear frames."
+        )
+    result = model.ask(
+        instruction,
         {"images": [{"frame": index, "second": view["second"]}
                     for index, view in enumerate(views, 1)]},
         frames,
@@ -353,7 +367,7 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         comparison_ids = {item["comparison_id"] for item in results if item["status"] == "analyzed"}
         delivered_creative = inspect_delivered_arms(
             context["deliveries"], comparison_ids, inspector,
-            lambda views, images: creative_observation(model, views, images),
+            lambda views, images: creative_observation(model, views, images, delivered=True),
         )
         for result in results:
             findings = [item for item in delivered_creative if item["comparison_id"] == result["comparison_id"]]

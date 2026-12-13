@@ -5,6 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from agent import creative_observation
 from creative_comparison import inspect_delivered_arms, recorded_differences, requests_delivered_comparison
 from evaluation.relevance import check_delivered_creative
 
@@ -19,6 +20,21 @@ class DeliveredCreative(unittest.TestCase):
     def test_routes_comparison_of_delivered_media(self):
         self.assertTrue(requests_delivered_comparison("Compare what the two delivered cuts actually show."))
         self.assertFalse(requests_delivered_comparison("Compare the two market budgets for the same video."))
+    def test_delivered_prompt_prioritizes_message_and_binds_to_selected_frame(self):
+        class FixtureModel:
+            def ask(self, prompt, data, images):
+                self.prompt = prompt
+                return {"frame": 2, "detail": 'The screen reads "Check your fit".'}
+
+        views = [{"asset": "media/same.mp4", "ad_id": "ad_1", "second": second}
+                 for second in (1.0, 2.0)]
+        model = FixtureModel()
+        output = creative_observation(model, views, [b"first", b"second"], delivered=True)
+        self.assertIn("qualifiers and units", model.prompt)
+        self.assertEqual(output["second"], 2.0)
+        creative_observation(model, views, [b"first", b"second"])
+        self.assertNotIn("qualifiers and units", model.prompt)
+
     def test_shared_video_is_reviewed_in_each_delivered_window(self):
         records = []
         for index, start in enumerate((1000, 7000), 1):
