@@ -10,6 +10,7 @@ import re
 from questions import requests_for, answer
 from creative_comparison import (delivered_observation_text, inspect_delivered_arms,
                                  recorded_differences, requests_delivered_comparison)
+from placement_media import requires_served_video, verify_placement_media
 from explain import copy_edit, exclusions, flip_points, words
 from decision import (allocate, baseline_terms, candidates, cash, facts, limit_pass,
                       primary_result, projected_booking, quoted_rollout)
@@ -322,10 +323,11 @@ def creative_observation(model, views, frames, *, delivered=False):
     return {**views[frame - 1], "detail": detail.strip()}
 
 
-def plan_case(archive, inspector, model, request, interpretation=None):
+def plan_case(archive, inspector, model, request, interpretation=None, verify_media=False):
     context = archive.case(request)
     terms = enrich_terms(context, model, interpretation)
     options = candidates(context, terms)
+    media_clearance = verify_placement_media(options, inspector, model) if verify_media else None
     quote = quoted_rollout(context, options)
     allocations = quote["allocations"] if quote is not None else allocate(context, options, terms)
     budget = cash(request["budget_usd"])
@@ -360,9 +362,19 @@ def plan_case(archive, inspector, model, request, interpretation=None):
             row = item["limit"]
             cite(row["limit_id"], f"Current ad cap={row['max_spend_usd']}; "
                  f"remaining capacity={row['remaining_capacity']}. {row['reason']}")
+    for check in media_clearance or ():
+        proof = check["proof"]
+        if proof:
+            frames = ", ".join(f"{frame['asset']} at {frame['second']:g}s" for frame in proof["frames"])
+            evidence[check["delivery_id"]] += (
+                f" Signed clearance {check['limit_id']}: {proof['detail']} Observed frames: {frames}."
+            )
     results = comparisons(context, terms, cite)
     delivered_creative = []
-    compare_delivered = requests_delivered_comparison(request["question"])
+    compare_delivered = requests_delivered_comparison(request["question"]) or (
+        verify_media and any(requires_served_video((record["limit"] or {}).get("reason"))
+                             for record in context["deliveries"])
+    )
     if compare_delivered:
         comparison_ids = {item["comparison_id"] for item in results if item["status"] == "analyzed"}
         delivered_creative = inspect_delivered_arms(
@@ -742,4 +754,6 @@ def plan_case(archive, inspector, model, request, interpretation=None):
              "creative_observation": vision, "peer_creative": context["peer_ad"]}
     if compare_delivered:
         trace["delivered_creative"] = delivered_creative
+    if media_clearance is not None:
+        trace["media_clearance"] = media_clearance
     return plan, trace

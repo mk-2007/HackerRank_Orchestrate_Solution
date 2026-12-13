@@ -1,0 +1,52 @@
+"""A signed video placement needs matching served evidence to receive spend."""
+import sys
+from copy import deepcopy
+from pathlib import Path
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from evaluation.relevance import check_placement_media
+from placement_media import requires_served_video, verify_placement_media
+
+
+class Inspector:
+    def inspect(self, ad, segments, decode=False):
+        return [{"asset": ad["media_path"], "frames": [0.0, 3.0]}], [b"preview", b"served"]
+
+
+class FixtureModel:
+    name = "fixture"
+
+    def __init__(self, frame):
+        self.frame = frame
+
+    def ask(self, prompt, payload, images):
+        if list(images) != [b"served"]:
+            raise AssertionError("Preview frame must not be sent")
+        return {"verdict": "cleared", "frames": [self.frame], "detail": 'Visible approved headline.'}
+
+
+class MediaClearance(unittest.TestCase):
+    def test_required_video_cues_survive_paraphrases(self):
+        self.assertTrue(requires_served_video("The approved slot requires the presenter on screen."))
+        self.assertTrue(requires_served_video("The slot is cleared only for a playback window showing the title."))
+        self.assertFalse(requires_served_video("A preview video is attached for production reference."))
+    def test_requires_indexed_proof_and_checks_raw_playback(self):
+        row = {"ad": {"ad_id": "ad_1", "media_path": "media/ad.mp4"},
+               "scope": {"scope_id": "scope_1"},
+               "delivery": {"delivery_id": "delivery_1"},
+               "limit": {"limit_id": "limit_1", "reason": "Apply the limit to the footage that actually played."},
+               "segments": [{"segment_start_ms": 2500, "segment_end_ms": 3500}]}
+        option = {"key": ("scope_1", "ad_1"), "eligible": True, "records": [row], "conflicts": []}
+        good = verify_placement_media([option], Inspector(), FixtureModel(1))
+        self.assertTrue(option["eligible"])
+        rejected = deepcopy(option)
+        verify_placement_media([rejected], Inspector(), FixtureModel(2))
+        self.assertFalse(rejected["eligible"])
+        plan = {"allocations_json": [{"scope": {"scope_id": "scope_1"}, "ad_variant_id": "ad_1"}],
+                "evidence_refs_json": [{"source_id": "delivery_1", "detail":
+                                       "Visible approved headline. Observed frames: media/ad.mp4 at 3s."}]}
+        trace = {"evidence": [row], "media_clearance": good}
+        self.assertEqual(check_placement_media(plan, trace), [])
+        good[0]["proof"]["frames"][0]["second"] = 0.0
+        self.assertTrue(check_placement_media(plan, trace))

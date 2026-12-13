@@ -10,6 +10,19 @@ def requests_delivered_comparison(question):
     ))
 
 
+def delivered_inputs(ad, segments, inspector):
+    """Get sampled frames and their identities, excluding unserved video frames."""
+    windows = [(row["segment_start_ms"], row["segment_end_ms"]) for row in segments]
+    assets, images = inspector.inspect(ad, segments, decode=True)
+    views = []
+    for asset in assets:
+        points = asset["frames"] or ([None] if "dimensions" in asset else [])
+        views.extend({"asset": asset["asset"], "second": point, "ad_id": ad["ad_id"]} for point in points)
+    eligible = [(view, image) for view, image in zip(views, images)
+                if view["second"] is None or any(start <= view["second"] * 1000 < end for start, end in windows)]
+    return eligible[:6]
+
+
 def inspect_delivered_arms(deliveries, comparison_ids, inspector, observe):
     """Return evidence per arm delivery. Identical media can have distinct windows."""
     findings = []
@@ -20,15 +33,8 @@ def inspect_delivered_arms(deliveries, comparison_ids, inspector, observe):
         ad = record["ad"]
         segments = sorted(record["segments"], key=lambda row: row["segment_start_ms"])
         windows = [(row["segment_start_ms"], row["segment_end_ms"]) for row in segments]
-        assets, images = inspector.inspect(ad, segments, decode=True)
-        views = []
-        for asset in assets:
-            points = asset["frames"] or ([None] if "dimensions" in asset else [])
-            views.extend({"asset": asset["asset"], "second": point, "ad_id": ad["ad_id"]} for point in points)
-        # The media tool always samples frame zero. Exclude it if delivery began later.
-        eligible = [(view, image) for view, image in zip(views, images)
-                    if view["second"] is None or any(start <= view["second"] * 1000 < end for start, end in windows)]
-        observation = observe([view for view, _ in eligible[:6]], [image for _, image in eligible[:6]]) if eligible else None
+        eligible = delivered_inputs(ad, segments, inspector)
+        observation = observe([view for view, _ in eligible], [image for _, image in eligible]) if eligible else None
         for row in matches:
             findings.append({"comparison_id": row["comparison_id"], "arm_id": row["arm_id"],
                              "delivery_id": record["delivery"]["delivery_id"], "ad_id": ad["ad_id"],

@@ -10,7 +10,8 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from evaluation.relevance import check_delivered_creative, check_relevance, check_visual_citation
+from evaluation.relevance import (check_delivered_creative, check_placement_media,
+                                  check_relevance, check_visual_citation)
 from evaluation.independent import audit, audit_connection
 from archive import Archive, read_csv
 from decision import OPERATORS, placement_conflicts
@@ -274,6 +275,7 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
             issues.extend(check_relevance(request["question"], plans[key], expected.get(key)))
             issues.extend(check_visual_citation(plans[key], traces[key]))
             issues.extend(check_delivered_creative(plans[key], traces[key]))
+            issues.extend(check_placement_media(plans[key], traces[key]))
         verdict = "FAIL" if issues else "PASS"
         failures += bool(issues)
         message = "; ".join(issues) if issues else (
@@ -299,6 +301,7 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
         f"- New model calls this invocation: {usage['calls']} ({usage['failures']} failed)\n"
         f"- Failure categories: {usage.get('errors') or 'None'}\n"
         f"- Reused checkpoint responses: {reused.get('responses', 0)}\n"
+        f"- Uncached visual requests skipped in offline mode: {usage.get('offline_visual_misses', 0)}\n"
         f"- Tokens originally used by reused responses: {reused.get('input_tokens', 0)} input, "
         f"{reused.get('output_tokens', 0)} output\n"
         f"- Input tokens including reused responses: {input_tokens}\n"

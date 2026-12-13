@@ -117,3 +117,11 @@ python evaluation/main.py --dataset <dataset-directory> --relevance --output out
 ```
 
 The selected replay formats source openings on one line and places only the proposed variant text in the treatment arm. Verified all 500 output rows and traces contain no duplicated control wording in the treatment arm.
+
+### Signed placement and offline replay
+
+Body-copy language requirements use the actual delivered copy and the latest signed note visible at cutoff. Supported script checks detect an incompatible body, independently of the image, CTA and audience locale.
+
+Add `--verify-placement-media` to require positive evidence from the served window for explicit signed video conditions. Use an isolated report directory during validation. The evaluator with `--relevance` checks funded video against the signed note and recorded delivery frames. Review the visual judgment before selecting that run.
+
+Add `--offline` to replay prior model checkpoints without networking. Text checkpoints must match; uncached visual calls remain unverified and are counted in the usage report. The free-tier rate inputs used for the cached candidate were set to zero per million tokens.

@@ -72,7 +72,7 @@ def http_retry(error, attempt):
 
 
 class Model:
-    def __init__(self, cache_dir=None, *, rate_limit_stop=None):
+    def __init__(self, cache_dir=None, *, rate_limit_stop=None, offline=False):
         self.name = os.getenv("ORCHESTRATE_MODEL", "")
         self.base_url = os.getenv("ORCHESTRATE_MODEL_URL", "https://api.openai.com/v1").rstrip("/")
         self.key = os.getenv("ORCHESTRATE_MODEL_KEY", "") or os.getenv("OPENAI_API_KEY", "")
@@ -80,6 +80,7 @@ class Model:
         rpm = int(os.getenv("ORCHESTRATE_REQUESTS_PER_MINUTE", "0"))
         if rpm < 0:
             raise ValueError("ORCHESTRATE_REQUESTS_PER_MINUTE must be nonnegative")
+        self.offline = offline
         self.rate_limit_stop = rate_limit_stop
         self.rate_limit_errors = 0
         self.request_interval = 60 / rpm if rpm else 0
@@ -120,6 +121,11 @@ class Model:
                 return result
         if cache_only:
             return None
+        if self.offline:
+            if images:
+                self.usage["offline_visual_misses"] = self.usage.get("offline_visual_misses", 0) + 1
+                return {}
+            raise RuntimeError("Offline text checkpoint is missing. Replay with the original batch and model settings.")
         content = [{"type": "text", "text": payload}]
         for image in images:
             encoded = base64.b64encode(image).decode("ascii")

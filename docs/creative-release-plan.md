@@ -63,3 +63,11 @@ An explicit request to compare delivered cuts now reviews each recorded arm thro
 The regression fixture uses a single shared video with distinct playback windows. It rejects a valid frame transferred to the wrong arm and a missing arm. A two-case offline smoke test inspected media with synthetic response text to verify the wiring. Actual manually reviewed frames confirmed that the earlier AT&T window shows the same-phone message and the later window shows the four-line pricing. Gemini validation of the new per-arm prompts is the next gate.
 
 The first live check passed both cases and captured all four delivered-arm observations. The descriptions matched the frames, but omitted the legible messages that distinguished the cuts. The dedicated delivered-cut prompt now prioritizes readable copy and offer qualifiers. Its selected-frame binding passed the unit suite. A second live check is needed to measure the change in observation quality.
+
+### Signed placement eligibility checkpoint
+
+The planner compares the current signed body-copy condition to the delivered catalog copy. The script check detects incompatibility with supported scripts and does not infer language from a shared script, audience locale, image or CTA. The evaluator queries the cutoff-visible signed rule separately. In the scored cache replay, the Telugu booking is the sole changed allocation and all decision metrics match the previous run.
+
+The opt-in `--verify-placement-media` path requests positive visual clearance against the current signed note. The model receives only sampled in-window frames and their times. The planner withholds spend when a required cue is unverified. Each clearance trace records the signed limit ID, delivery, asset, frame and observation. The evaluator rejects a booking without matching in-window evidence. This applies to explicit video conditions; manual review remains necessary to judge whether the text and frames support the model's conclusion.
+
+Use the selected 5-case pilot to review the language pair, two delivered-cut requests and the forward-facing footage requirement. Offline and mocked checks test the fail-closed behavior and source binding. Validate real model observations before promoting a strict-media candidate.

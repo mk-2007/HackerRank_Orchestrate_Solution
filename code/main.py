@@ -20,9 +20,9 @@ def encode(value):
 
 
 def run(dataset, requests_name, output, report_dir, require_model=False, model_cache=None,
-        case_ids=(), text_batch_size=1):
+        case_ids=(), text_batch_size=1, verify_media=False, offline=False):
     archive = Archive(dataset)
-    model = Model(model_cache)
+    model = Model(model_cache, offline=offline)
     if require_model and not model.name:
         raise ValueError("ORCHESTRATE_MODEL must be configured for a model-backed run")
     inspector = MediaInspector(archive)
@@ -41,7 +41,7 @@ def run(dataset, requests_name, output, report_dir, require_model=False, model_c
             batch_answers = batch_interpret([archive.case(row) for row in group], model)
             if require_model and model.usage["unresolved"] != unresolved:
                 raise RuntimeError(f"Text batch interrupted at {request['case_id']}: {model.last_failure}")
-        plan, trace = plan_case(archive, inspector, model, request, batch_answers.get(request["case_id"]))
+        plan, trace = plan_case(archive, inspector, model, request, batch_answers.get(request["case_id"]), verify_media)
         if require_model and model.usage["unresolved"] != unresolved:
             raise RuntimeError(f"Model interrupted at {request['case_id']}. "
                                f"Resume with the same --model-cache. Last failure: {model.last_failure}")
@@ -66,7 +66,7 @@ def run(dataset, requests_name, output, report_dir, require_model=False, model_c
         "".join(encode(trace) + "\n" for trace in traces), encoding="utf-8", newline="\n")
     (report_dir / "scored_metadata.json").write_text(encode({
         "request_count": len(plans), "model": model.name, "provider": model.provider,
-        "usage": model.usage, "checkpoint_reuse": model.reused, "text_batch_size": text_batch_size,
+        "offline": offline, "usage": model.usage, "checkpoint_reuse": model.reused, "text_batch_size": text_batch_size,
     }) + "\n", encoding="utf-8", newline="\n")
     print(f"Generated {len(plans)} plans. Model requests: {model.usage['calls']}.")
     return plans
@@ -85,9 +85,13 @@ def main():
     parser.add_argument("--case", action="append", default=[], help="Run one case ID; repeat to select several")
     parser.add_argument("--text-batch-size", type=int, choices=range(1, 9), default=1,
                         help="Interpret this many independent requests per text-model call")
+    parser.add_argument("--verify-placement-media", action="store_true",
+                        help="Require served visual evidence for explicit signed video conditions")
+    parser.add_argument("--offline", action="store_true",
+                        help="Reuse checkpoints, require text cache hits and leave uncached visual evidence unverified")
     args = parser.parse_args()
     run(args.dataset, args.requests, args.output, args.report_dir, args.require_model, args.model_cache,
-        args.case, args.text_batch_size)
+        args.case, args.text_batch_size, args.verify_placement_media, args.offline)
 
 
 if __name__ == "__main__":

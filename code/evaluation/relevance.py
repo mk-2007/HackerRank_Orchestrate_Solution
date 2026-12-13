@@ -3,6 +3,8 @@ import json
 import re
 from decimal import Decimal
 
+from placement_media import requires_served_video
+
 
 
 PER_ARM = re.compile(
@@ -102,6 +104,40 @@ def check_delivered_creative(plan, trace):
         quote = f"{location}: {observation['detail']}"
         if quote not in refs.get(delivery, "") or f"{arm} ({delivery}) showed {quote}" not in comparisons[comparison]:
             issues.append(f"Delivered creative claim lacks a matching citation for {delivery}")
+    return issues
+
+
+
+def check_placement_media(plan, trace):
+    """Verify that every funded signed-video delivery has an in-window proof."""
+    checks = trace.get("media_clearance")
+    if checks is None:
+        return []
+    funded = {(item["scope"]["scope_id"], item["ad_variant_id"]) for item in plan["allocations_json"]}
+    refs = {item["source_id"]: item["detail"] for item in plan["evidence_refs_json"]}
+    indexed = {(item["scope_id"], item["ad_id"], item["delivery_id"]): item for item in checks}
+    issues = []
+    for row in trace["evidence"]:
+        ad, delivery = row["ad"], row["delivery"]["delivery_id"]
+        pair = row["scope"]["scope_id"], ad["ad_id"]
+        note = row["limit"] or {}
+        if pair not in funded or not requires_served_video(note.get("reason")):
+            continue
+        item = indexed.get((*pair, delivery), {})
+        proof = item.get("proof") or {}
+        frames = proof.get("frames") or []
+        paths = {p.strip().replace("\\", "/") for p in (ad.get("media_path") or "").splitlines()}
+        valid = frames and item.get("limit_id") == note["limit_id"] and all(
+            frame.get("ad_id") == ad["ad_id"]
+            and frame["asset"] in paths
+            and frame["second"] is not None
+            and any(segment["segment_start_ms"] <= frame["second"] * 1000 < segment["segment_end_ms"]
+                    for segment in row["segments"])
+            and f"{frame['asset']} at {frame['second']:g}s" in refs.get(delivery, "")
+            for frame in frames
+        )
+        if not valid or not proof.get("detail") or proof["detail"] not in refs.get(delivery, ""):
+            issues.append(f"Funded signed video has no cited in-window clearance for {delivery}")
     return issues
 
 

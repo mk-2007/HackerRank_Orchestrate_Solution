@@ -73,3 +73,7 @@ The submission consists of `code.zip`, the matching `output.csv`, and `chat_tran
 ## Creative quality and next release
 
 The latest audit added independent checks for explicit two-arm prices and for tying a visual claim to the observed ad and exact frame time. The verified 500-case output passed both checks. The model comparison found identical bookings with and without Gemini, while visual evidence and creative recommendations changed. The next release gate is a focused comparison of what each path contributes to client-facing creative decisions. [Requirements, edge cases, and release gates](docs/creative-release-plan.md)
+
+## Current creative candidate
+
+The signed-language regression corrected one booking on the 500 scored requests. The previous predictions fail the new independent audit on that placement. A separate offline candidate passes all 500 checks and has a verified ZIP. Four uncached visual observations remain unverified. The opt-in signed-video eligibility gate is pending live visual validation. [Development and release gates](docs/creative-release-plan.md)
