@@ -110,7 +110,26 @@ def placement_conflicts(records):
     if conflict:
         return [conflict]
     lower = note.lower()
-    media = (first["ad"]["media_path"] or "").splitlines()
+    media = [path.strip() for path in (first["ad"]["media_path"] or "").splitlines() if path.strip()]
+    image_count = re.search(r"\b(?:accepts|requires|allows) exactly (one|two|three|[0-9]+) (?:still )?images?\b",
+                            note, re.I)
+    if image_count:
+        text = image_count[1].lower()
+        expected = {"one": 1, "two": 2, "three": 3}.get(text)
+        if expected is None:
+            expected = int(text)
+        count = sum(path.lower().endswith((".jpg", ".jpeg", ".png", ".webp", ".gif")) for path in media)
+        if count != expected or len(media) != expected:
+            return [f"The signed handoff requires exactly {expected} images. The delivered unit has {count} images."]
+    action = re.search(
+        r"\b(?:destination|CTA|button) requires\s+([“\"]?)(?P<label>[A-Z][^.!?;“”\"]{1,30})[”\"]?(?=[.!?;]|$)",
+        note,
+    )
+    if action:
+        label = action["label"].strip()
+        delivered = first["ad"].get("cta") or ""
+        if delivered.strip().casefold() != label.casefold():
+            return [f'The signed handoff requires the button "{label}". The delivered button is "{delivered}".']
     has_video = any(path.lower().endswith(".mp4") for path in media)
     if ("caption-only placement" in lower or "no attached image or video" in lower) and media:
         return ["The current handoff clears caption-only delivery."]

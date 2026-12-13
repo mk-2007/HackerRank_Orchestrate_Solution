@@ -365,7 +365,8 @@ def plan_case(archive, inspector, model, request, interpretation=None, verify_me
     for check in media_clearance or ():
         proof = check["proof"]
         if proof:
-            frames = ", ".join(f"{frame['asset']} at {frame['second']:g}s" for frame in proof["frames"])
+            frames = ", ".join(frame["asset"] if frame["second"] is None else f"{frame['asset']} at {frame['second']:g}s"
+                               for frame in proof["frames"])
             evidence[check["delivery_id"]] += (
                 f" Signed clearance {check['limit_id']}: {proof['detail']} Observed frames: {frames}."
             )

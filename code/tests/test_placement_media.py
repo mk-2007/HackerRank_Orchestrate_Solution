@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from decision import placement_conflicts
 from evaluation.relevance import check_placement_media
 from placement_media import denser_samples, requires_served_video, verify_placement_media
 
@@ -27,6 +28,15 @@ class FixtureModel:
 
 
 class MediaClearance(unittest.TestCase):
+    def test_exact_image_count_and_required_button_are_hard_constraints(self):
+        row = {"ad": {"media_path": "media/front.jpg\nmedia/back.jpg", "cta": "Learn More"},
+               "limit": {"reason": "The placement accepts exactly one image. The destination requires Request a demo."}}
+        self.assertTrue(placement_conflicts([row]))
+        row["ad"]["media_path"] = "media/front.jpg"
+        self.assertTrue(placement_conflicts([row]))
+        row["ad"]["cta"] = "Request a demo"
+        self.assertFalse(placement_conflicts([row]))
+
     def test_additional_samples_stay_inside_the_reported_window(self):
         self.assertEqual(denser_samples([{"segment_start_ms": 400, "segment_end_ms": 2000}]), [
             {"segment_start_ms": 400, "segment_end_ms": 1200},
@@ -85,3 +95,31 @@ class MediaClearance(unittest.TestCase):
         self.assertEqual(check_placement_media(plan, trace), [])
         good[0]["proof"]["frames"][0]["second"] = 0.0
         self.assertTrue(check_placement_media(plan, trace))
+
+
+class StillClearance(unittest.TestCase):
+    def test_still_notes_are_checked_and_rejection_withholds_spend(self):
+        self.assertTrue(requires_served_video("The visible cover must be the general edition."))
+        self.assertFalse(requires_served_video("Signed spend clearance for this placement."))
+        self.assertFalse(requires_served_video("Show the promise in copy and send no attached image or video."))
+
+        class Stills:
+            def inspect(self, ad, segments, decode=False):
+                return [{"asset": ad["media_path"], "frames": [], "dimensions": [1, 1]}], [b"still"]
+
+        class Refuses:
+            name = "fixture"
+
+            def ask(self, prompt, payload, images):
+                return {"verdict": "unverified", "frames": [], "detail": "Wrong edition."}
+
+        row = {"ad": {"ad_id": "ad_1", "media_path": "media/a.jpg"}, "delivery": {"delivery_id": "delivery_1"},
+               "limit": {"limit_id": "limit_1", "reason": "The visible cover must be the general edition."},
+               "segments": []}
+        option = {"key": ("scope_1", "ad_1"), "eligible": True, "records": [row], "conflicts": []}
+        verify_placement_media([option], Stills(), Refuses())
+        self.assertFalse(option["eligible"])
+
+
+if __name__ == "__main__":
+    unittest.main()

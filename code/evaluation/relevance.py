@@ -130,10 +130,12 @@ def check_placement_media(plan, trace):
         valid = frames and item.get("limit_id") == note["limit_id"] and all(
             frame.get("ad_id") == ad["ad_id"]
             and frame["asset"] in paths
-            and frame["second"] is not None
-            and any(segment["segment_start_ms"] <= frame["second"] * 1000 < segment["segment_end_ms"]
-                    for segment in row["segments"])
-            and f"{frame['asset']} at {frame['second']:g}s" in refs.get(delivery, "")
+            and ((frame["second"] is None and not frame["asset"].lower().endswith((".mp4", ".mov", ".webm"))
+                  and frame["asset"] in refs.get(delivery, ""))
+                 or (frame["second"] is not None
+                     and any(segment["segment_start_ms"] <= frame["second"] * 1000 < segment["segment_end_ms"]
+                             for segment in row["segments"])
+                     and f"{frame['asset']} at {frame['second']:g}s" in refs.get(delivery, "")))
             for frame in frames
         )
         if not valid or not proof.get("detail") or proof["detail"] not in refs.get(delivery, ""):
