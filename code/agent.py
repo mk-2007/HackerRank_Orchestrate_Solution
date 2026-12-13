@@ -524,8 +524,12 @@ def plan_case(archive, inspector, model, request, interpretation=None):
         recommendation.setdefault("source_id", ad["ad_id"])
         if edit_requested:
             creative.append(recommendation)
-        if edit_requested and (priced_test or explicit_test or (not still_brief and terms.get("requires_test")) or re.search(
-                r"\b(?:test|testable|experiment|trial|switch|follow[- ]up)\b", question)):
+        test_cue = re.search(
+            r"\b(?:test\b(?![ -]drive\b)|testable|experiment|trial|switch|follow[- ]up)\b",
+            question,
+        )
+        if edit_requested and (priced_test or explicit_test or test_cue
+                               or (not still_brief and terms.get("requires_test"))):
             proposal = {
                 "status": "proposed", "comparison_id": None,
                 "arms": ["current approved creative", "single proposed creative edit"],
