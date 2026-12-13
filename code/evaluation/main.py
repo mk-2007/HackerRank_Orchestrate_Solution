@@ -10,7 +10,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from evaluation.relevance import check_relevance
+from evaluation.relevance import check_relevance, check_visual_citation
 from evaluation.independent import audit, audit_connection
 from archive import Archive, read_csv
 from decision import OPERATORS, placement_conflicts
@@ -272,6 +272,7 @@ def evaluate(dataset, requests_file, output, reports, expected_output=None, case
                 issues.append("Allocation or unallocated balance differs from the worked answer")
         if relevance:
             issues.extend(check_relevance(request["question"], plans[key], expected.get(key)))
+            issues.extend(check_visual_citation(plans[key], traces[key]))
         verdict = "FAIL" if issues else "PASS"
         failures += bool(issues)
         message = "; ".join(issues) if issues else (
