@@ -88,3 +88,5 @@ Goal: repair five rationale omissions and prepare semantic calibration. Implemen
 Two live judge responses were cached. One gave null score and null reason for test quality on a worked allocation request with no proposed test. The validator now accepts that explicit pair when neither prediction nor worked reference proposes a test; other malformed nonempty responses get one bounded repair. Recovered and validated both reviews offline. Remaining eight reviews need the credentialed terminal.
 
 Recovered the third live calibration review: numbered ask records in a JSON object now normalize to an array before full validation. Three cached reviews passed offline. Seven remain. A failed schema repair now leaves that case unresolved and allows the batch to finish other cases.
+
+Nine calibration reviews completed. The tenth response contains a rationale explanation but no numeric grade. Added a single-dimension recovery and validated acceptance/rejection offline. The judge also overlooked the explicit $10 headroom in the submitted rationale; flag this for human calibration before interpreting scores.

@@ -58,6 +58,21 @@ def validate(review, question, *, test_inapplicable=False):
                 raise ValueError(f"Invalid score for {key}")
 
 
+def recover_rationale(model, packet, review, test_inapplicable):
+    dimensions = review.get("dimensions")
+    if not isinstance(dimensions, dict) or not isinstance(dimensions.get("rationale"), str):
+        return None
+    grade = model.ask(
+        'Grade only the submitted rationale for clarity, completeness and grounding against the '
+        'client question and worked answer. Read the actual rationale. Return exactly '
+        '{"score": <integer 1 to 5>, "reason": "<specific explanation citing the rationale>"}.',
+        {"question": packet["request"]["question"], "rationale": packet["plan"]["rationale"],
+         "worked_rationale": (packet["worked_answer"] or {}).get("rationale")})
+    revised = {**review, "dimensions": {**dimensions, "rationale": grade}}
+    validate(revised, packet["request"]["question"], test_inapplicable=test_inapplicable)
+    return revised
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("requests", "predictions", "destination"):
@@ -98,8 +113,14 @@ def main():
                 try:
                     validate(review, question, test_inapplicable=test_inapplicable)
                 except ValueError as second:
-                    failed.append(f"{key}: {second}")
-                    continue
+                    try:
+                        review = recover_rationale(model, packet, review, test_inapplicable)
+                    except ValueError as final_error:
+                        failed.append(f"{key}: {final_error}")
+                        continue
+                    if review is None:
+                        failed.append(f"{key}: {second}")
+                        continue
             packet["judge"] = review
         suffix = "review" if model else "packet"
         (args.destination / f"{key}.{suffix}.json").write_text(
