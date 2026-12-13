@@ -51,6 +51,82 @@ OVERCLAIM = re.compile(r"\b(?:proves?|proven|guarantees?|guaranteed|will (?:incr
 FUNDING = re.compile(r"\b(?:fund|book|allocate|buy)\b([^.;]{0,50}?)\b(ad_\d+)\b", re.I)
 
 
+CREATIVE_CAUSE = re.compile(
+    r"\b(?:creative|ad|copy|caption|headline|image|video|opening line|CTA)"
+    r"\s+(?:edit|change|revision|variation|variant)\b[^.!?;]{0,60}?"
+    r"\b(?:caused|drove|led to|improved|reduced|lowered|increased|achieved)\b"
+    r"|\b(?:caused|driven|led|improved|reduced|lowered|increased) by\b[^.!?;]{0,35}"
+    r"\b(?:creative|ad|copy|caption|headline|image|video|CTA) (?:edit|change|revision|variant)\b",
+    re.I,
+)
+PRICE_ASK = re.compile(
+    r"\b(?:cost|price|afford(?:able|ability)?|shortfall|headroom|fits? (?:the |our )?budget|"
+    r"test budget|budget[^.!?]{0,25}support|media per arm|per[- ]arm minimum)\b", re.I,
+)
+MONEY = re.compile(r"(?:\$\s*(\d[\d,]*(?:\.\d+)?))|(?:(\d[\d,]*(?:\.\d+)?)\s*(?:USD|dollars)\b)", re.I)
+TEST_COST = re.compile(r"\b(?:test|experiment|comparison|two[- ]arm|both arms)\b[^.;!?]{0,55}"
+                       r"\b(?:needs?|costs?|requires?|estimate(?:d)?|minimum|price)\b"
+                       r"|\b(?:cost|price|minimum)\s+(?:of|for)\s+(?:the\s+)?(?:test|experiment|comparison)\b",
+                       re.I)
+
+
+def isolates_change(comparisons, evidence, sentence):
+    """Require settled randomized arms and an explicit single recorded change."""
+    for comparison in comparisons:
+        if len(comparison.get("arms", ())) != 2:
+            continue
+        finding = comparison.get("finding", "")
+        if (finding.lower().count("confirmed") < 4
+                or re.search(r"\b(?:pending|partial_window|unavailable)\b", finding, re.I)):
+            continue
+        rows = [record for item in evidence for record in item.get("comparisons", ())
+                if record["comparison_id"] == comparison["comparison_id"]]
+        if {row["arm_id"] for row in rows} != set(comparison["arms"]):
+            continue
+        if not all(re.search(r"\brandom(?:ly|ized|ised)?\b", row.get("assignment_method") or "", re.I)
+                   for row in rows):
+            continue
+        # Source descriptions include arm captions before a shared change summary.
+        notes = [re.sub(r"“[^”]*”", "", row.get("changed_element") or "") for row in rows]
+        changes = [re.findall(r"(?:^|\. )((?:added|removed|replaced|changed|switched|shortened|"
+                              r"lengthened|reordered) [^.]+|(?:the )?[^.]{0,45} changed (?:from|to) [^.]+)",
+                              note, re.I) for note in notes]
+        if not changes or any(len(items) != 1 for items in changes):
+            continue
+        change = changes[0][0].lower()
+        if any(items[0].lower() != change for items in changes) or re.search(r"\band\b", change):
+            continue
+        if not all(re.search(r"\bshared\b.*\baudience\b.*\bplacement\b.*\boffer\b.*\bspend\b",
+                             row.get("held_fixed") or "", re.I) for row in rows):
+            continue
+        # Generic edit language is allowed only when the case has a single analyzed comparison.
+        if len(comparisons) > 1 and comparison["comparison_id"] not in sentence:
+            continue
+        specific = re.search(r"\b(copy|caption|headline|image|video|opening line|CTA) (?:edit|change|revision|variant)\b",
+                             sentence, re.I)
+        if specific and specific[1].lower() not in change:
+            continue
+        return True
+    return False
+
+
+def includes_test_cost(rationale, cost):
+    for clause in re.split(r"(?<=[.!?])\s+|;", rationale):
+        label = TEST_COST.search(clause)
+        amounts = list(MONEY.finditer(clause))
+        for amount in amounts:
+            if Decimal((amount[1] or amount[2]).replace(",", "")) != cost:
+                continue
+            before, after = clause[:amount.start()], clause[amount.end():]
+            if label and amount is next((item for item in amounts if item.start() >= label.end()), None):
+                return True
+            if (re.search(r"\b(?:test|experiment|comparison)\b", clause, re.I)
+                    and (re.match(r"\s+(?:estimated |total )?(?:cost|test requirement)\b", after, re.I)
+                         or re.search(r"\b(?:short of|required|test requirement of)\s*$", before, re.I))):
+                return True
+    return False
+
+
 class Interrupted(RuntimeError):
     """The provider stopped answering; nothing should be published."""
 
@@ -121,7 +197,7 @@ def check_text(text, facts, allowed, low, high):
     return errors
 
 
-def check_answer(answer, facts):
+def check_answer(answer, facts, question="", evidence=()):
     if not isinstance(answer, dict):
         return ["no answer object for this case"]
     allowed = allowed_numbers([facts, facts["request"]])
@@ -129,6 +205,9 @@ def check_answer(answer, facts):
     errors = check_text(rationale, facts, allowed, 80, 1600)
     if errors:
         return errors
+    cost = (facts["proposed_test"] or {}).get("estimated_cost_usd")
+    if cost is not None and PRICE_ASK.search(question) and not includes_test_cost(rationale, Decimal(str(cost))):
+        errors.append("rationale must state the estimated test cost")
     funded = {item["ad_variant_id"] for item in facts["booking"]}
     for item in facts["booking"]:
         ad, scope = item["ad_variant_id"], item["scope"]["scope_id"]
@@ -158,7 +237,19 @@ def check_answer(answer, facts):
         else:
             for text in (*arms, test.get("decision_rule")):
                 errors += [f"test: {e}" for e in check_text(text, facts, allowed, 8, 500)]
-    return errors
+    texts = [rationale, answer.get("creative_change")]
+    if isinstance(asks, list):
+        texts.extend(a.get("answer") for a in asks if isinstance(a, dict))
+    for text in texts:
+        if not isinstance(text, str):
+            continue
+        for sentence in re.split(r"(?<=[.!?])\s+|;", text):
+            if CREATIVE_CAUSE.search(sentence) and not isolates_change(
+                facts.get("completed_comparisons", ()), evidence, sentence
+            ):
+                errors.append("creative causal claim lacks an isolated recorded change")
+                break
+    return list(dict.fromkeys(errors))
 
 
 def ask_model(model, prompt, data):
@@ -255,7 +346,7 @@ def write_round(model, cases, ids, feedback, progress=""):
                 payload[key]["fix_these_problems"] = feedback[key]
         reply = ask_model(model, WRITER_PROMPT, payload)
         for key in group:
-            errors = check_answer(reply.get(key), cases[key]["facts"])
+            errors = check_answer(reply.get(key), cases[key]["facts"], cases[key]["question"], cases[key]["evidence"])
             if errors:
                 rejected[key] = errors
             else:
@@ -267,7 +358,8 @@ def write_round(model, cases, ids, feedback, progress=""):
 
 def enhance(requests, traces, model, investigate_count=20, review=True):
     """Return updated traces. requests and traces are dicts keyed by case ID."""
-    cases = {key: {"question": requests[key]["question"], "facts": case_facts(requests[key], trace)}
+    cases = {key: {"question": requests[key]["question"], "facts": case_facts(requests[key], trace),
+                   "evidence": trace["evidence"]}
              for key, trace in traces.items()}
     ids = list(cases)
     hardest = sorted(ids, key=lambda k: (-difficulty(cases[k]["question"], traces[k]), k))[:investigate_count]
