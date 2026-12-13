@@ -35,6 +35,8 @@ def run(dataset, requests_name, output, report_dir, require_model=False, model_c
     plans, traces = [], []
     batch_answers = {}
     for index, request in enumerate(requests, 1):
+        if model.name and len(requests) < 25:
+            print(f"Planning {index}/{len(requests)} ({request['case_id']})...", flush=True)
         unresolved = model.usage["unresolved"]
         if model.name and text_batch_size > 1 and (index - 1) % text_batch_size == 0:
             group = requests[index - 1:index - 1 + text_batch_size]
@@ -47,7 +49,7 @@ def run(dataset, requests_name, output, report_dir, require_model=False, model_c
                                f"Resume with the same --model-cache. Last failure: {model.last_failure}")
         plans.append(plan)
         traces.append(trace)
-        if model.name and index % 25 == 0:
+        if model.name and (len(requests) < 25 or index % 25 == 0):
             print(f"Processed {index}/{len(requests)} requests; "
                   f"new model calls: {model.usage['calls']}; "
                   f"reused responses: {model.reused['responses']}.", flush=True)

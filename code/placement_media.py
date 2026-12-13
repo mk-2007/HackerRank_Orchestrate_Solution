@@ -56,6 +56,8 @@ def verify_placement_media(options, inspector, model):
                       if view["second"] is not None] if windows else []
             proof = None
             if inputs and model.name:
+                delivery = row["delivery"]["delivery_id"]
+                print(f"  Checking signed media clearance for {delivery} ({len(inputs)} frames)...", flush=True)
                 views, images = zip(*inputs)
                 answer = model.ask(CLEARANCE_PROMPT, {"signed_note": note, "windows_ms": windows,
                                    "frames": [{"frame": i, "second": v["second"]}
